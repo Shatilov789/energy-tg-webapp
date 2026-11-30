@@ -1,0 +1,207 @@
+"""Messages under a deal stage visit."""
+
+import pytest
+import pytest_asyncio
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.models.deal import DealStageComment
+from backend.app.models.user import User
+from backend.app.processes.catalog import seed_process
+from backend.app.processes.definition import ProcessDefinition
+from backend.app.processes.registry import PROCESSES
+
+CHAT = ProcessDefinition(
+    name="Chat",
+    stages=[
+        ("1", "c_first", "First", "Sales", False),
+        ("2", "c_second", "Second", "Sales", False),
+        ("3", "c_done", "Done", "Sales", False),
+    ],
+    transitions={
+        "c_first": {"next": "c_second"},
+        "c_second": {"next": "c_done"},
+        "c_done": {"terminal": "completed"},
+    },
+)
+
+
+@pytest_asyncio.fixture
+async def process(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(PROCESSES, CHAT.name, CHAT)
+    await seed_process(db, CHAT)
+
+
+def _auth(user: User) -> dict[str, str]:
+    return {"X-Dev-Telegram-Id": str(user.telegram_id)}
+
+
+async def _create_deal(client: AsyncClient, user: User) -> dict:
+    response = await client.post(
+        "/api/deals/",
+        json={"process_type": CHAT.name, "client_name": "Client", "client_phone": "+380000000000"},
+        headers=_auth(user),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _url(deal_id: int, progress_id: int) -> str:
+    return f"/api/deals/{deal_id}/stages/{progress_id}/messages"
+
+
+async def _post(client: AsyncClient, user: User, deal_id: int, progress_id: int, text: str):
+    return await client.post(_url(deal_id, progress_id), json={"text": text}, headers=_auth(user))
+
+
+@pytest.mark.usefixtures("process")
+async def test_post_and_list_messages(client: AsyncClient, worker_user: User, second_worker: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    created = await _post(client, worker_user, deal["id"], progress_id, "  Привіт  ")
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["text"] == "Привіт"
+    assert body["author"] == {"id": worker_user.id, "first_name": "Test", "last_name": "Worker"}
+    assert body["created_at"]
+    assert body["reply_to"] is None
+
+    await _post(client, second_worker, deal["id"], progress_id, "Відповідь")
+
+    listed = await client.get(_url(deal["id"], progress_id), headers=_auth(second_worker))
+    assert listed.status_code == 200
+    assert [(m["text"], m["author"]["id"]) for m in listed.json()] == [
+        ("Привіт", worker_user.id),
+        ("Відповідь", second_worker.id),
+    ]
+
+
+@pytest.mark.usefixtures("process")
+async def test_after_id_returns_only_newer(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    first = (await _post(client, worker_user, deal["id"], progress_id, "один")).json()
+    await _post(client, worker_user, deal["id"], progress_id, "два")
+
+    response = await client.get(
+        _url(deal["id"], progress_id), params={"after_id": first["id"]}, headers=_auth(worker_user)
+    )
+    assert [m["text"] for m in response.json()] == ["два"]
+
+
+@pytest.mark.usefixtures("process")
+async def test_threads_are_per_stage_visit(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    first_id = deal["active_stages"][0]["id"]
+    await _post(client, worker_user, deal["id"], first_id, "на першому")
+
+    advanced = await client.post(f"/api/deals/{deal['id']}/advance", json={}, headers=_auth(worker_user))
+    second_id = advanced.json()["active_stages"][0]["id"]
+
+    response = await client.get(_url(deal["id"], second_id), headers=_auth(worker_user))
+    assert response.json() == []
+
+
+@pytest.mark.usefixtures("process")
+async def test_can_write_to_completed_stage(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    first_id = deal["active_stages"][0]["id"]
+    await client.post(f"/api/deals/{deal['id']}/advance", json={}, headers=_auth(worker_user))
+
+    response = await _post(client, worker_user, deal["id"], first_id, "уточнення")
+    assert response.status_code == 201
+
+
+@pytest.mark.usefixtures("process")
+async def test_advance_comment_shows_in_thread(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    first_id = deal["active_stages"][0]["id"]
+    await client.post(f"/api/deals/{deal['id']}/advance", json={"comment": "Готово"}, headers=_auth(worker_user))
+
+    response = await client.get(_url(deal["id"], first_id), headers=_auth(worker_user))
+    assert [(m["text"], m["author"]["id"]) for m in response.json()] == [("Готово", worker_user.id)]
+
+
+@pytest.mark.usefixtures("process")
+async def test_system_events_are_not_in_thread(client: AsyncClient, db: AsyncSession, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    db.add(DealStageComment(deal_stage_progress_id=progress_id, comment_text="event", is_system_event=True))
+    await db.flush()
+
+    response = await client.get(_url(deal["id"], progress_id), headers=_auth(worker_user))
+    assert response.json() == []
+
+
+@pytest.mark.usefixtures("process")
+async def test_reply_stays_in_time_order_with_a_quote(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User
+):
+    """Telegram-style replies: a flat list by time; a reply carries a short quote of the original."""
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    long_text = "Питання: " + "а" * 150
+    question = (await _post(client, worker_user, deal["id"], progress_id, long_text)).json()
+    await _post(client, second_worker, deal["id"], progress_id, "Інша тема")
+    # Posting a reply arrives with #34; until then the reply link is written directly.
+    db.add(
+        DealStageComment(
+            deal_stage_progress_id=progress_id,
+            author_id=second_worker.id,
+            comment_text="Відповідь на питання",
+            reply_to_id=question["id"],
+        )
+    )
+    await db.flush()
+
+    messages = (await client.get(_url(deal["id"], progress_id), headers=_auth(worker_user))).json()
+
+    assert [m["text"] for m in messages] == [long_text, "Інша тема", "Відповідь на питання"]
+    assert messages[0]["reply_to"] is None
+    assert messages[1]["reply_to"] is None
+    quote = messages[2]["reply_to"]
+    assert quote["id"] == question["id"]
+    assert quote["author"]["id"] == worker_user.id
+    assert quote["text"] == long_text[:100]
+
+
+@pytest.mark.usefixtures("process")
+async def test_stage_of_another_deal_is_404(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    other = await _create_deal(client, worker_user)
+    foreign_progress = other["active_stages"][0]["id"]
+
+    assert (await client.get(_url(deal["id"], foreign_progress), headers=_auth(worker_user))).status_code == 404
+    assert (await _post(client, worker_user, deal["id"], foreign_progress, "текст")).status_code == 404
+    assert (await client.get(_url(deal["id"], 999999), headers=_auth(worker_user))).status_code == 404
+
+
+@pytest.mark.usefixtures("process")
+@pytest.mark.parametrize("text", ["", "   ", "x" * 2001])
+async def test_invalid_text_is_422(client: AsyncClient, worker_user: User, text: str):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    response = await _post(client, worker_user, deal["id"], progress_id, text)
+    assert response.status_code == 422
+
+
+@pytest.mark.usefixtures("process")
+async def test_max_length_text_is_accepted(client: AsyncClient, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    response = await _post(client, worker_user, deal["id"], progress_id, "x" * 2000)
+    assert response.status_code == 201
+
+
+@pytest.mark.usefixtures("process")
+async def test_inactive_worker_is_403(client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    second_worker.is_active = False
+    await db.flush()
+
+    assert (await client.get(_url(deal["id"], progress_id), headers=_auth(second_worker))).status_code == 403
+    assert (await _post(client, second_worker, deal["id"], progress_id, "текст")).status_code == 403

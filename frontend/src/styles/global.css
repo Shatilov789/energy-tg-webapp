@@ -720,203 +720,66 @@ textarea, input, button, select {
   margin-top: 3px;
 }
 
-/* --- Step discussion thread --- */
+/* --- Stage chat: one panel with the messages and the input, Telegram-style bubbles --- */
 
-.discuss-block {
-  margin-top: 6px;
-  padding-top: 12px;
+.chat {
+  margin-top: 10px;
+  background: var(--s2);
+  border: 1px solid var(--br);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.chat-hdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: none;
+  color: var(--mu);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chat-hdr-chevron { margin-left: auto; }
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 4px 10px 10px;
   border-top: 1px solid var(--br);
 }
 
-.discuss-hdr {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--mu);
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  margin-bottom: 10px;
+.chat-empty { font-size: 12px; color: var(--mu2); text-align: center; padding: 14px 0 6px; }
+
+.chat-msg { display: flex; max-width: 82%; align-self: flex-start; }
+.chat-msg--mine { align-self: flex-end; }
+
+.chat-bubble {
+  background: var(--s1);
+  border-radius: 14px 14px 14px 4px;
+  padding: 6px 10px 4px;
+  min-width: 90px;
+}
+.chat-msg--mine .chat-bubble {
+  background: rgba(167,139,250,.18);
+  border-radius: 14px 14px 4px 14px;
 }
 
-.discuss-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-right: 2px;
-}
+.chat-author { font-size: 12px; font-weight: 600; color: var(--acc2); margin-bottom: 2px; }
 
-.discuss-msg {
-  display: flex;
-  gap: 10px;
-}
-
-.discuss-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--acc);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 600;
-  font-family: var(--font-mono);
-  color: #17171A;
-  flex-shrink: 0;
-}
-
-.discuss-body { flex: 1; min-width: 0; }
-
-.discuss-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  margin-bottom: 2px;
-}
-
-.discuss-author { font-weight: 600; color: var(--tx); }
-
-.discuss-to {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--acc2);
-  background: rgba(59,139,235,.1);
-  border-radius: 6px;
-  padding: 1px 6px;
-}
-
-.discuss-time { font-family: var(--font-mono); font-size: 10px; color: var(--mu2); margin-left: auto; }
-
-.discuss-text { font-size: 13px; line-height: 1.5; word-break: break-word; }
-
-.discuss-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.discuss-inputwrap {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  background: var(--s2);
-  border: 1px solid var(--s3);
-  border-radius: 14px;
-  padding: 3px 3px 3px 12px;
-  gap: 6px;
-  transition: border-color .15s;
-}
-
-.discuss-inputwrap:focus-within { border-color: var(--acc); }
-
-.discuss-textarea {
-  flex: 1;
-  resize: none;
-  font-size: 13px;
-  font-family: var(--font);
-  line-height: 1.4;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--tx);
-  padding: 4px 0;
-  max-height: 80px;
-}
-
-.discuss-textarea::placeholder { color: var(--mu2); }
-
-.discuss-send {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: var(--acc);
-  color: #17171A;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: opacity .15s;
-}
-
-.discuss-send:disabled { opacity: .4; cursor: default; }
-
-/* System event in the discussion thread */
-.discuss-event {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--mu);
-  font-style: italic;
-  padding: 2px 0;
-}
-
-/* Reply button on a message */
-.discuss-reply-btn {
-  background: none;
-  border: none;
-  color: var(--mu2);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  transition: color .15s;
-}
-.discuss-reply-btn:hover { color: var(--acc2); }
-
-/* "Replying to" bar above the input */
-.discuss-reply-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--s2);
-  border: 1px solid var(--br);
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: var(--mu);
-}
-.discuss-reply-bar-content {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.discuss-reply-bar-author {
-  font-weight: 600;
-  color: var(--acc2);
-  margin-right: 4px;
-}
-.discuss-reply-cancel {
-  flex-shrink: 0;
-  background: none;
-  border: none;
-  color: var(--mu2);
-  cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
-  padding: 0 2px;
-}
-
-/* Quote inside a message (reply_to) */
-.discuss-quoted {
+.chat-quote {
   border-left: 2px solid var(--acc2);
+  background: rgba(76,132,232,.08);
+  border-radius: 0 6px 6px 0;
   padding: 3px 8px;
-  margin-bottom: 5px;
-  border-radius: 0 4px 4px 0;
-  background: rgba(59,139,235,.07);
+  margin: 2px 0 4px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--mu);
@@ -924,25 +787,53 @@ textarea, input, button, select {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  cursor: pointer;
-  transition: background .15s;
 }
-.discuss-quoted:hover { background: rgba(59,139,235,.14); }
-.discuss-quoted-author {
-  font-weight: 600;
-  color: var(--acc2);
-  margin-right: 4px;
+.chat-quote-author { display: block; font-weight: 600; color: var(--acc2); }
+
+.chat-text { font-size: 14px; line-height: 1.45; color: var(--tx); white-space: pre-wrap; word-break: break-word; }
+
+.chat-time { font-size: 10px; color: var(--mu2); text-align: right; margin-top: 2px; }
+
+.chat-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+  border-top: 1px solid var(--br);
 }
 
-/* Flash highlight when scrolling to the original message */
-@keyframes discuss-flash {
-  0%   { background: rgba(167,139,250,.25); }
-  100% { background: transparent; }
+.chat-input {
+  flex: 1;
+  resize: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--tx);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 4px 0;
+  max-height: 100px;
 }
-.discuss-msg--highlight {
-  animation: discuss-flash 1.5s ease-out forwards;
-  border-radius: 8px;
+.chat-input::placeholder { color: var(--mu2); }
+
+.chat-send {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: var(--acc);
+  color: #17171A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
 }
+.chat-send:disabled { opacity: .4; cursor: default; }
+
+.chat-note { font-size: 11px; color: var(--mu2); padding: 0 12px 8px; text-align: right; }
+.chat-note--error { color: var(--err); text-align: left; }
 
 /* Brief highlight of the stage a deal has just moved to */
 @keyframes stage-new-flash {

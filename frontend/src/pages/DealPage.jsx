@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
+import StageChat from '../components/deal/StageChat';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
 import { IconChevronLeft, IconCheck, IconX, IconSend, IconGitBranch, IconClock } from '@tabler/icons-react';
 
@@ -32,7 +33,11 @@ export default function DealPage() {
   const showLoadingText = useDelayedLoadingText(loading);
   const bindSwipe = useHorizontalSwipe();
 
+  // Who is looking: the chat puts this person's messages on the right.
+  const [me, setMe] = useState(null);
+
   useEffect(() => { loadData(); }, [dealId]);
+  useEffect(() => { api.getMe().then(setMe).catch(() => setMe(null)); }, []);
   useEffect(() => () => clearTimeout(cooldownTimer.current), []);
 
   // Loads the deal and opens the stage in work (see pickIndex). The draft survives only if that
@@ -175,9 +180,6 @@ export default function DealPage() {
                   {STAGE_STATUS_LABELS[visit.status]}{visit.decision !== null ? ` · ${visit.decision ? (visit.yes_label || 'Так') : (visit.no_label || 'Ні')}` : ''}
                 </span>
               </div>
-              {visit.comments?.map(c => (
-                <div key={c.id} style={{ fontSize: 12, color: 'var(--mu)', marginTop: 4 }}>💬 {c.comment_text}</div>
-              ))}
             </div>
 
             {isActive && isDealActive && (
@@ -213,6 +215,14 @@ export default function DealPage() {
                 </button>
               </div>
             )}
+
+            <StageChat
+              dealId={deal.id}
+              progressId={visit.id}
+              currentUserId={me?.id}
+              initialCount={visit.comments?.length ?? 0}
+              defaultOpen={isActive && isDealActive}
+            />
           </div>
         )}
       </div>

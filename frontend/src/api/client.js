@@ -63,4 +63,10 @@ export const api = {
   getDeal: (id) => request(`/deals/${id}`),
   createDeal: (data) => request('/deals/', { method: 'POST', body: JSON.stringify(data) }),
   advanceDeal: (id, data) => request(`/deals/${id}/advance`, { method: 'POST', body: JSON.stringify(data) }),
+
+  // Stage messages
+  getStageMessages: (dealId, progressId, afterId = null) =>
+    request(`/deals/${dealId}/stages/${progressId}/messages${afterId ? `?after_id=${afterId}` : ''}`),
+  postStageMessage: (dealId, progressId, text) =>
+    request(`/deals/${dealId}/stages/${progressId}/messages`, { method: 'POST', body: JSON.stringify({ text }) }),
 };
