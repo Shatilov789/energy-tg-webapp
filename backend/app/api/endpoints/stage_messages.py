@@ -49,7 +49,12 @@ async def create_stage_message(
     """Post a message under a stage visit, current or completed."""
     try:
         message = await stage_messages.add_message(
-            db, deal_id=deal_id, progress_id=progress_id, author=current_user, text=data.text
+            db,
+            deal_id=deal_id,
+            progress_id=progress_id,
+            author=current_user,
+            text=data.text,
+            is_comment=data.is_comment,
         )
     except stage_messages.StageVisitNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_FOUND) from exc
@@ -69,11 +74,13 @@ def _to_response(message: DealStageComment) -> StageMessageResponse:
             id=message.reply_to.id,
             author=_to_author(message.reply_to.author),
             text=message.reply_to.comment_text[:QUOTE_LENGTH],
+            is_comment=message.reply_to.is_comment,
         )
     return StageMessageResponse(
         id=message.id,
         author=_to_author(message.author),
         text=message.comment_text,
+        is_comment=message.is_comment,
         created_at=message.created_at,
         reply_to=quote,
     )

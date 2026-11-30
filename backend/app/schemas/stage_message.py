@@ -13,6 +13,8 @@ MessageText = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 
 class StageMessageCreate(BaseModel):
     text: MessageText
+    # A stage comment: written in its own field, highlighted in the chat.
+    is_comment: bool = False
 
 
 class MessageAuthor(BaseModel):
@@ -27,11 +29,13 @@ class MessageQuote(BaseModel):
     id: int
     author: MessageAuthor | None
     text: str
+    is_comment: bool
 
 
 class StageMessageResponse(BaseModel):
     id: int
     author: MessageAuthor | None
     text: str
+    is_comment: bool
     created_at: datetime
     reply_to: MessageQuote | None = None

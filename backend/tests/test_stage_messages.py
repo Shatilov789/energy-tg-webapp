@@ -66,6 +66,7 @@ async def test_post_and_list_messages(client: AsyncClient, worker_user: User, se
     assert body["author"] == {"id": worker_user.id, "first_name": "Test", "last_name": "Worker"}
     assert body["created_at"]
     assert body["reply_to"] is None
+    assert body["is_comment"] is False
 
     await _post(client, second_worker, deal["id"], progress_id, "Відповідь")
 
@@ -120,7 +121,9 @@ async def test_advance_comment_shows_in_thread(client: AsyncClient, worker_user:
     await client.post(f"/api/deals/{deal['id']}/advance", json={"comment": "Готово"}, headers=_auth(worker_user))
 
     response = await client.get(_url(deal["id"], first_id), headers=_auth(worker_user))
-    assert [(m["text"], m["author"]["id"]) for m in response.json()] == [("Готово", worker_user.id)]
+    assert [(m["text"], m["author"]["id"], m["is_comment"]) for m in response.json()] == [
+        ("Готово", worker_user.id, True)
+    ]
 
 
 @pytest.mark.usefixtures("process")
@@ -164,6 +167,43 @@ async def test_reply_stays_in_time_order_with_a_quote(
     assert quote["id"] == question["id"]
     assert quote["author"]["id"] == worker_user.id
     assert quote["text"] == long_text[:100]
+    assert quote["is_comment"] is False
+
+
+@pytest.mark.usefixtures("process")
+async def test_comments_stay_in_the_thread_without_advancing(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User
+):
+    """Several comments in a row: each one is marked, the stage stays in work, and it can be replied to."""
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    for text in ("Перший коментар", "Другий коментар"):
+        response = await client.post(
+            _url(deal["id"], progress_id), json={"text": text, "is_comment": True}, headers=_auth(worker_user)
+        )
+        assert response.status_code == 201
+        assert response.json()["is_comment"] is True
+    comment_id = response.json()["id"]
+    db.add(
+        DealStageComment(
+            deal_stage_progress_id=progress_id,
+            author_id=second_worker.id,
+            comment_text="Прийняв",
+            reply_to_id=comment_id,
+        )
+    )
+    await db.flush()
+
+    messages = (await client.get(_url(deal["id"], progress_id), headers=_auth(worker_user))).json()
+    assert [(m["text"], m["is_comment"]) for m in messages] == [
+        ("Перший коментар", True),
+        ("Другий коментар", True),
+        ("Прийняв", False),
+    ]
+    assert messages[2]["reply_to"]["is_comment"] is True
+
+    current = (await client.get(f"/api/deals/{deal['id']}", headers=_auth(worker_user))).json()
+    assert [s["id"] for s in current["active_stages"]] == [progress_id]
 
 
 @pytest.mark.usefixtures("process")

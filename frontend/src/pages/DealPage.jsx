@@ -95,7 +95,6 @@ export default function DealPage() {
       await api.advanceDeal(dealId, {
         progress_id: visit.id,
         decision: draft.decision ?? null,
-        comment: (draft.comment || '').trim() || null,
       });
       const activeBefore = new Set(deal.active_stages.map(s => s.id));
       const opened = await loadData(undefined, activeBefore);
@@ -182,8 +181,17 @@ export default function DealPage() {
               </div>
             </div>
 
+            <StageChat
+              dealId={deal.id}
+              progressId={visit.id}
+              currentUserId={me?.id}
+              initialCount={visit.comments?.length ?? 0}
+              defaultOpen={isActive && isDealActive}
+            />
+
+            {/* Comments live in the chat above; the stage action stays at the bottom of the card. */}
             {isActive && isDealActive && (
-              <div>
+              <div style={{ marginTop: 12 }}>
                 {visit.is_decision && (
                   <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                     <button
@@ -202,27 +210,11 @@ export default function DealPage() {
                     </button>
                   </div>
                 )}
-                <textarea
-                  className="finp"
-                  rows={2}
-                  placeholder="Коментар (необовʼязково)"
-                  style={{ resize: 'none', marginBottom: 8 }}
-                  value={draft.comment || ''}
-                  onChange={e => setDraft(d => ({ ...d, comment: e.target.value }))}
-                />
                 <button className="btn-p" onClick={handleAdvance} disabled={saving || cooldown}>
                   <IconSend size={18} /> {saving ? 'Збереження...' : 'Далі'}
                 </button>
               </div>
             )}
-
-            <StageChat
-              dealId={deal.id}
-              progressId={visit.id}
-              currentUserId={me?.id}
-              initialCount={visit.comments?.length ?? 0}
-              defaultOpen={isActive && isDealActive}
-            />
           </div>
         )}
       </div>

@@ -39,10 +39,14 @@ async def list_messages(
     return list((await db.execute(query)).scalars().all())
 
 
-async def add_message(db: AsyncSession, *, deal_id: int, progress_id: int, author: User, text: str) -> DealStageComment:
-    """Save a message from `author` under a stage visit and return it with its author loaded."""
+async def add_message(
+    db: AsyncSession, *, deal_id: int, progress_id: int, author: User, text: str, is_comment: bool = False
+) -> DealStageComment:
+    """Save a message (or a stage comment) from `author` under a stage visit, with its author loaded."""
     await _ensure_visit(db, deal_id=deal_id, progress_id=progress_id)
-    message = DealStageComment(deal_stage_progress_id=progress_id, author_id=author.id, comment_text=text)
+    message = DealStageComment(
+        deal_stage_progress_id=progress_id, author_id=author.id, comment_text=text, is_comment=is_comment
+    )
     db.add(message)
     await db.flush()
     # Reload to pick up the server-side created_at and the relationships the response needs.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconMessageCircle, IconChevronDown, IconChevronUp, IconSend } from '@tabler/icons-react';
+import { IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus } from '@tabler/icons-react';
 import { api } from '../../api/client';
 import { formatShortDateTime } from '../../utils/date';
 
@@ -26,12 +26,15 @@ function mergeMessages(current, incoming) {
 /**
  * Messages under one stage visit in one panel with the input: open on the stage in work,
  * collapsed to its header on others. Own messages sit on the right, others' on the left.
+ * Stage comments are written in their own field above and highlighted in the thread.
  * The parent remounts it per visit (key), so state never leaks between stages.
  */
 export default function StageChat({ dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState(null); // null until the first load
+  // Two drafts: the stage comment field above the chat and the chat input below.
   const [text, setText] = useState('');
+  const [commentText, setCommentText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const lastIdRef = useRef(null);
@@ -84,17 +87,17 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
     stickToBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
   }
 
-  async function handleSend() {
-    const trimmed = text.trim();
+  async function handleSend(isComment) {
+    const trimmed = (isComment ? commentText : text).trim();
     if (!trimmed || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
-      const message = await api.postStageMessage(dealId, progressId, trimmed);
+      const message = await api.postStageMessage(dealId, progressId, trimmed, isComment);
       stickToBottomRef.current = true;
       addMessages([message]);
-      setText('');
+      if (isComment) setCommentText(''); else setText('');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -107,6 +110,27 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
   const title = count > 0 ? `Переписка · ${count}` : 'Переписка';
 
   return (
+    <>
+    {open && (
+      <div className="chat-comment">
+        <textarea
+          className="chat-input"
+          rows={2}
+          maxLength={MAX_LENGTH}
+          placeholder="Коментар до етапу"
+          value={commentText}
+          onChange={e => setCommentText(e.target.value)}
+        />
+        <button
+          className="chat-send chat-send--comment"
+          onClick={() => handleSend(true)}
+          disabled={sending || !commentText.trim()}
+          aria-label="Додати коментар"
+        >
+          <IconPlus size={18} />
+        </button>
+      </div>
+    )}
     <div className="chat">
       <button className="chat-hdr" onClick={() => setOpen(o => !o)}>
         <IconMessageCircle size={15} /> {title}
@@ -123,11 +147,15 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
             {messages?.map(m => {
               const mine = m.author?.id === currentUserId;
               return (
-                <div key={m.id} className={`chat-msg${mine ? ' chat-msg--mine' : ''}`}>
+                <div
+                  key={m.id}
+                  className={`chat-msg${mine ? ' chat-msg--mine' : ''}${m.is_comment ? ' chat-msg--comment' : ''}`}
+                >
                   <div className="chat-bubble">
+                    {m.is_comment && <div className="chat-comment-label">Коментар</div>}
                     {!mine && <div className="chat-author">{authorName(m.author)}</div>}
                     {m.reply_to && (
-                      <div className="chat-quote">
+                      <div className={`chat-quote${m.reply_to.is_comment ? ' chat-quote--comment' : ''}`}>
                         <span className="chat-quote-author">{authorName(m.reply_to.author)}</span>
                         {m.reply_to.text}
                       </div>
@@ -149,14 +177,17 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
               value={text}
               onChange={e => setText(e.target.value)}
             />
-            <button className="chat-send" onClick={handleSend} disabled={sending || !text.trim()} aria-label="Надіслати">
+            <button className="chat-send" onClick={() => handleSend(false)} disabled={sending || !text.trim()} aria-label="Надіслати">
               <IconSend size={16} />
             </button>
           </div>
-          {text.length >= COUNTER_FROM && <div className="chat-note">{text.length} / {MAX_LENGTH}</div>}
+          {Math.max(text.length, commentText.length) >= COUNTER_FROM && (
+            <div className="chat-note">{Math.max(text.length, commentText.length)} / {MAX_LENGTH}</div>
+          )}
           {error && <div className="chat-note chat-note--error">{error}</div>}
         </>
       )}
     </div>
+    </>
   );
 }

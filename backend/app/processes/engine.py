@@ -186,7 +186,11 @@ async def advance_deal(
     current.completed_at = now
 
     if comment:
-        db.add(DealStageComment(deal_stage_progress_id=current.id, author_id=actor.id, comment_text=comment))
+        db.add(
+            DealStageComment(
+                deal_stage_progress_id=current.id, author_id=actor.id, comment_text=comment, is_comment=True
+            )
+        )
 
     for stage_key in next_keys:
         await _enter_stage(db, deal, process, stage_key, actor, now)
