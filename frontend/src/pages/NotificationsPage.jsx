@@ -5,11 +5,23 @@ import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import {
   IconAlertCircle,
+  IconAt,
   IconBell,
   IconBellOff,
   IconChecks,
   IconMessageCircle,
 } from '@tabler/icons-react';
+
+// Notifications that lead to a message in a stage chat.
+const STAGE_MESSAGE = {
+  icon: IconMessageCircle,
+  bgColor: 'rgba(59,139,235,.12)',
+  color: 'var(--acc2)',
+  actionLabel: 'Переглянути',
+  actionColor: 'var(--acc2)',
+  unreadCls: 'ni-unread-info',
+  dotColor: 'var(--acc2)',
+};
 
 const TYPE_CONFIG = {
   reminder: {
@@ -21,15 +33,8 @@ const TYPE_CONFIG = {
     unreadCls: 'ni-unread-error',
     dotColor: 'var(--err)',
   },
-  stage_reply: {
-    icon: IconMessageCircle,
-    bgColor: 'rgba(59,139,235,.12)',
-    color: 'var(--acc2)',
-    actionLabel: 'Переглянути',
-    actionColor: 'var(--acc2)',
-    unreadCls: 'ni-unread-info',
-    dotColor: 'var(--acc2)',
-  },
+  stage_reply: STAGE_MESSAGE,
+  stage_mention: { ...STAGE_MESSAGE, icon: IconAt },
 };
 
 const DEFAULT_TYPE = {

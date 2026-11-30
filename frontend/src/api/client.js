@@ -75,9 +75,11 @@ export const api = {
   // Stage messages
   getStageMessages: (dealId, progressId, afterId = null) =>
     request(`/deals/${dealId}/stages/${progressId}/messages${afterId ? `?after_id=${afterId}` : ''}`),
-  postStageMessage: (dealId, progressId, { text, isComment = false, replyToId = null }) =>
+  postStageMessage: (dealId, progressId, { text, isComment = false, replyToId = null, mentionedUserIds = [] }) =>
     request(`/deals/${dealId}/stages/${progressId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ text, is_comment: isComment, reply_to_id: replyToId }),
+      body: JSON.stringify({
+        text, is_comment: isComment, reply_to_id: replyToId, mentioned_user_ids: mentionedUserIds,
+      }),
     }),
 };

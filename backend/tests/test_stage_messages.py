@@ -316,3 +316,105 @@ async def test_reply_to_a_message_of_another_stage_is_422(client: AsyncClient, d
     assert missing.status_code == 422
     messages = (await client.get(_url(deal["id"], second_id), headers=_auth(worker_user))).json()
     assert messages == []
+
+
+@pytest.mark.usefixtures("process")
+async def test_mentions_notify_each_mentioned_user(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User, admin_user: User
+):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    sent = await _post(
+        client,
+        worker_user,
+        deal["id"],
+        progress_id,
+        "@Second Worker і @Test Admin, гляньте",
+        mentioned_user_ids=[second_worker.id, admin_user.id, second_worker.id],
+    )
+
+    assert sent.status_code == 201, sent.text
+    assert [m["id"] for m in sent.json()["mentions"]] == sorted([second_worker.id, admin_user.id])
+    listed = (await client.get(_url(deal["id"], progress_id), headers=_auth(second_worker))).json()
+    assert [m["id"] for m in listed[0]["mentions"]] == sorted([second_worker.id, admin_user.id])
+    for user in (second_worker, admin_user):
+        [notification] = await _notifications(db, user)
+        assert notification.type == NotificationType.STAGE_MENTION
+        assert notification.title == "Test Worker згадує вас"
+        assert notification.message_id == sent.json()["id"]
+    assert await _notifications(db, worker_user) == []
+
+
+@pytest.mark.usefixtures("process")
+async def test_mention_in_a_stage_comment(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User
+):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    sent = await _post(
+        client,
+        worker_user,
+        deal["id"],
+        progress_id,
+        "Матеріали є, @Second Worker забери",
+        is_comment=True,
+        mentioned_user_ids=[second_worker.id],
+    )
+
+    assert sent.json()["is_comment"] is True
+    [notification] = await _notifications(db, second_worker)
+    assert notification.type == NotificationType.STAGE_MENTION
+
+
+@pytest.mark.usefixtures("process")
+async def test_mentioning_yourself_sends_nothing(client: AsyncClient, db: AsyncSession, worker_user: User):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+
+    sent = await _post(
+        client, worker_user, deal["id"], progress_id, "@Test Worker", mentioned_user_ids=[worker_user.id]
+    )
+
+    assert sent.status_code == 201
+    assert await _notifications(db, worker_user) == []
+
+
+@pytest.mark.usefixtures("process")
+async def test_reply_and_mention_of_the_same_person_is_one_notification(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User
+):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    question = (await _post(client, second_worker, deal["id"], progress_id, "Хто поїде?")).json()
+
+    await _post(
+        client,
+        worker_user,
+        deal["id"],
+        progress_id,
+        "@Second Worker я",
+        reply_to_id=question["id"],
+        mentioned_user_ids=[second_worker.id],
+    )
+
+    [notification] = await _notifications(db, second_worker)
+    assert notification.type == NotificationType.STAGE_REPLY
+
+
+@pytest.mark.usefixtures("process")
+async def test_mention_of_a_missing_or_inactive_user_is_422(
+    client: AsyncClient, db: AsyncSession, worker_user: User, second_worker: User
+):
+    deal = await _create_deal(client, worker_user)
+    progress_id = deal["active_stages"][0]["id"]
+    second_worker.is_active = False
+    await db.flush()
+
+    inactive = await _post(client, worker_user, deal["id"], progress_id, "@x", mentioned_user_ids=[second_worker.id])
+    missing = await _post(client, worker_user, deal["id"], progress_id, "@x", mentioned_user_ids=[999999])
+
+    assert inactive.status_code == 422
+    assert missing.status_code == 422
+    assert (await client.get(_url(deal["id"], progress_id), headers=_auth(worker_user))).json() == []

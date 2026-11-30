@@ -4,6 +4,9 @@ import {
 } from '@tabler/icons-react';
 import { api } from '../../api/client';
 import { formatShortDateTime } from '../../utils/date';
+import MentionList from './MentionList';
+import { splitMentions } from './mentions';
+import useMentionInput from './useMentionInput';
 
 // How often an open chat asks for new messages. A persistent connection replaces this later (#36).
 const POLL_MS = 4000;
@@ -55,7 +58,19 @@ export default function StageChat({
   const stickToBottomRef = useRef(true);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const commentRef = useRef(null);
   const highlightTimer = useRef(null);
+  // Colleagues for @ mentions, loaded once the chat opens.
+  const [colleagues, setColleagues] = useState([]);
+  const chatMentions = useMentionInput({ value: text, setValue: setText, inputRef, colleagues });
+  const commentMentions = useMentionInput({
+    value: commentText, setValue: setCommentText, inputRef: commentRef, colleagues,
+  });
+
+  useEffect(() => {
+    if (!open || colleagues.length > 0) return;
+    api.getColleagues().then(setColleagues).catch(err => console.error(err));
+  }, [open]);
 
   function addMessages(incoming) {
     if (incoming.length === 0) {
@@ -134,6 +149,7 @@ export default function StageChat({
   // A comment comes from the field above; a chat message (and so a reply) from the input below.
   async function handleSend(isComment) {
     const trimmed = (isComment ? commentText : text).trim();
+    const mentions = isComment ? commentMentions : chatMentions;
     if (!trimmed || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
@@ -143,9 +159,11 @@ export default function StageChat({
         text: trimmed,
         isComment,
         replyToId: isComment ? null : replyTo?.id,
+        mentionedUserIds: mentions.ids(),
       });
       stickToBottomRef.current = true;
       addMessages([message]);
+      mentions.reset();
       if (isComment) {
         setCommentText('');
       } else {
@@ -169,12 +187,14 @@ export default function StageChat({
       {open && (
         <div className="chat-comment">
           <textarea
+            ref={commentRef}
             className="chat-input"
             rows={2}
             maxLength={MAX_LENGTH}
             placeholder="Коментар до етапу"
             value={commentText}
-            onChange={e => setCommentText(e.target.value)}
+            onChange={commentMentions.handleChange}
+            onBlur={commentMentions.close}
           />
           <button
             className="chat-send chat-send--comment"
@@ -186,6 +206,7 @@ export default function StageChat({
           </button>
         </div>
       )}
+      {open && <MentionList users={commentMentions.matches} onPick={commentMentions.pick} />}
 
       <div className="chat">
         <button className="chat-hdr" onClick={() => setOpen(o => !o)}>
@@ -224,7 +245,16 @@ export default function StageChat({
                           {m.reply_to.text}
                         </div>
                       )}
-                      <div className="chat-text">{m.text}</div>
+                      <div className="chat-text">
+                        {splitMentions(m.text, m.mentions).map((part, i) => (part.user ? (
+                          <span
+                            key={i}
+                            className={`chat-mention${part.user.id === currentUserId ? ' chat-mention--me' : ''}`}
+                          >
+                            {part.text}
+                          </span>
+                        ) : part.text))}
+                      </div>
                       <div className="chat-time">{formatShortDateTime(m.created_at)}</div>
                     </div>
                   </div>
@@ -245,6 +275,7 @@ export default function StageChat({
               </div>
             )}
 
+            <MentionList users={chatMentions.matches} onPick={chatMentions.pick} />
             <div className="chat-form">
               <textarea
                 ref={inputRef}
@@ -253,7 +284,8 @@ export default function StageChat({
                 maxLength={MAX_LENGTH}
                 placeholder={replyTo ? 'Відповідь' : 'Повідомлення'}
                 value={text}
-                onChange={e => setText(e.target.value)}
+                onChange={chatMentions.handleChange}
+                onBlur={chatMentions.close}
               />
               <button
                 className="chat-send"

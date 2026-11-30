@@ -13,6 +13,7 @@ class NotificationType(str, enum.Enum):
     # Stored as a plain string (no database enum), so adding a kind needs no migration.
     REMINDER = "reminder"
     STAGE_REPLY = "stage_reply"
+    STAGE_MENTION = "stage_mention"
 
 
 class Notification(Base):

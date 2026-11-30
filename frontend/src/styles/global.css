@@ -825,6 +825,39 @@ textarea, input, button, select {
 
 .chat-text { font-size: 14px; line-height: 1.4; color: var(--tx); white-space: pre-wrap; word-break: break-word; }
 
+/* @ mentions (DESIGN.md «Упоминание @»): in a bubble, and the colleague picker under/over a field */
+.chat-mention { font-weight: 700; color: var(--acc-ink); }
+.chat-mention--me { background: var(--acc-soft); border-radius: 6px; padding: 0 3px; }
+
+.mention-list {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.chat-comment + .mention-list { margin: 6px 0 0; }
+.mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--line-soft);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tx);
+  text-align: left;
+  cursor: pointer;
+}
+.mention-item:first-child { border-top: none; }
+.mention-item:hover { background: var(--bg); }
+.mention-item-icon { flex-shrink: 0; color: var(--mu); }
+
 .chat-time { font-size: 11px; color: var(--mu); text-align: right; margin-top: 2px; }
 
 .chat-form {
