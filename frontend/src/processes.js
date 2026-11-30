@@ -8,14 +8,19 @@ import {
 } from '@tabler/icons-react';
 
 // Keys match ProcessDefinition.name on the backend (backend/app/processes/registry.py).
+// tone: the process colour class `tone-<tone>` in global.css (table in DESIGN.md § 2).
 export const PROCESSES = [
-  { key: 'СЕС', label: 'СЕС', hint: 'будівництво сонячних електростанцій', icon: IconSun },
-  { key: 'АСКОЕ', label: 'АСКОЕ', hint: 'автоматизований облік електроенергії', icon: IconBolt },
-  { key: 'Стандарти', label: 'Стандарти', hint: 'стандартне приєднання', icon: IconPlug },
-  { key: 'Нестандарти', label: 'Нестандарти', hint: 'нестандартне приєднання', icon: IconBuildingFactory2 },
-  { key: 'ІП', label: 'ІП', hint: 'інвестиційна програма', icon: IconGavel },
-  { key: 'Комерція', label: 'Комерція', hint: 'комерційний процес продажів', icon: IconBriefcase },
+  { key: 'СЕС', label: 'СЕС', hint: 'будівництво сонячних електростанцій', icon: IconSun, tone: 'ses' },
+  { key: 'АСКОЕ', label: 'АСКОЕ', hint: 'автоматизований облік електроенергії', icon: IconBolt, tone: 'askoe' },
+  { key: 'Стандарти', label: 'Стандарти', hint: 'стандартне приєднання', icon: IconPlug, tone: 'std' },
+  { key: 'Нестандарти', label: 'Нестандарти', hint: 'нестандартне приєднання', icon: IconBuildingFactory2, tone: 'nonstd' },
+  { key: 'ІП', label: 'ІП', hint: 'інвестиційна програма', icon: IconGavel, tone: 'ip' },
+  { key: 'Комерція', label: 'Комерція', hint: 'комерційний процес продажів', icon: IconBriefcase, tone: 'kom' },
 ];
+
+export function getProcessTone(processType) {
+  return PROCESSES.find(process => process.key === processType)?.tone ?? 'ses';
+}
 
 export const DEAL_STATUS_LABELS = { active: 'В роботі', closed: 'Закритий', completed: 'Завершений' };
 

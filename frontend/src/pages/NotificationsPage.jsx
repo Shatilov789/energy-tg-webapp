@@ -1,15 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import {
   IconAlertCircle,
   IconBell,
   IconBellOff,
   IconChecks,
-  IconList,
-  IconPlus,
-  IconLayoutDashboard,
   IconMessageCircle,
 } from '@tabler/icons-react';
 
@@ -181,27 +179,7 @@ export default function NotificationsPage() {
         )}
       </div>
 
-      <div className="tabbar">
-        <button className="tab" onClick={() => navigate('/')}>
-          <IconList size={22} />
-          <span>Обʼєкти</span>
-        </button>
-        <button className="tab" onClick={() => navigate('/deals/new')}>
-          <IconPlus size={22} />
-          <span>Створити</span>
-        </button>
-        <button className="tab on">
-          <IconBell size={22} />
-          <span>Сповіщення</span>
-          <div className="tab-indicator" />
-        </button>
-        {isAdmin && (
-          <button className="tab" onClick={() => navigate('/admin')}>
-            <IconLayoutDashboard size={22} />
-            <span>Адмін</span>
-          </button>
-        )}
-      </div>
+      <TabBar active="notifications" unreadCount={unread} isAdmin={isAdmin} />
     </div>
   );
 }

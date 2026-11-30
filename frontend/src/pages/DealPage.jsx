@@ -5,7 +5,8 @@ import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import StageChat from '../components/deal/StageChat';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
-import { IconChevronLeft, IconCheck, IconX, IconSend, IconGitBranch, IconClock } from '@tabler/icons-react';
+import { daysSinceLabel } from '../utils/date';
+import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconPhone } from '@tabler/icons-react';
 
 // Which history card to open: a stage the last move just entered (so the person stays on their
 // branch), else the first stage still in work, else the latest record.
@@ -112,24 +113,30 @@ export default function DealPage() {
     }
   }
 
+  const processLabel = deal.process_type;
+  const dealSub = isDealActive
+    ? `${processLabel} · в роботі ${daysSinceLabel(deal.created_at)}`
+    : `${processLabel} · ${DEAL_STATUS_LABELS[deal.status]}`;
+  const showAction = visit && isActive && isDealActive;
+
   return (
     <div className="page" {...bindSwipe(goPrev, goNext)}>
-      <div className="qhdr">
-        <div className="qhdr-top">
-          <button className="btn-bk" onClick={() => navigate('/')}>
-            <IconChevronLeft size={18} />
-          </button>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="qhdr-title">{deal.client_name}</div>
-            <div className="qhdr-sub">{deal.client_phone} · статус: {DEAL_STATUS_LABELS[deal.status]}</div>
-          </div>
+      <header className="deal-hdr">
+        <button className="btn-bk" onClick={() => navigate('/')} aria-label="Назад">
+          <IconChevronLeft size={20} />
+        </button>
+        <div className="deal-hdr-main">
+          <div className="deal-hdr-title">{deal.client_name}</div>
+          <div className="deal-hdr-sub">{dealSub}</div>
         </div>
-        <div className="qhdr-step">
-          Пройдено {viewIndex + 1} з {totalVisits}
-        </div>
-      </div>
+        {deal.client_phone && (
+          <a className="deal-call" href={`tel:${deal.client_phone}`} aria-label={`Подзвонити: ${deal.client_phone}`}>
+            <IconPhone size={20} />
+          </a>
+        )}
+      </header>
 
-      <div className="sc" style={{ paddingTop: 8, paddingBottom: 16 }}>
+      <div className="sc deal-sc">
         {totalVisits === 0 && <div className="empty-state">Етапів поки немає</div>}
 
         {visit && (activeStages.length > 1 || (!isActive && activeStages.length > 0)) && (
@@ -167,19 +174,35 @@ export default function DealPage() {
             className={`qcard${visit.id === highlightId ? ' qcard--new' : ''}`}
             onAnimationEnd={() => setHighlightId(null)}
           >
-            <div className="qtitle" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {visit.is_decision && <IconGitBranch size={16} color="var(--acc)" />}
-              {visit.stage_code}: {visit.stage_name}
-            </div>
-
-            <div className="scen-card" style={{ marginTop: 8, marginBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <IconClock size={13} color="var(--mu2)" />
-                <span style={{ fontSize: 12, color: 'var(--mu)' }}>
-                  {STAGE_STATUS_LABELS[visit.status]}{visit.decision !== null ? ` · ${visit.decision ? (visit.yes_label || 'Так') : (visit.no_label || 'Ні')}` : ''}
+            <section className="stage-card">
+              <div className="stage-card-top">
+                <span className={`stage-pill stage-pill--${visit.status}`}>
+                  <span className="stage-pill-dot" />
+                  Етап {visit.stage_code} · {STAGE_STATUS_LABELS[visit.status]?.toLowerCase()}
                 </span>
+                {visit.role_owner && <span className="stage-role">Відповідальний: {visit.role_owner}</span>}
               </div>
-            </div>
+              <h1 className="stage-title">
+                {visit.is_decision && <IconGitBranch size={18} className="stage-title-icon" />}
+                {visit.stage_name}
+              </h1>
+              {visit.decision !== null && (
+                <div className="stage-decision">
+                  Рішення: {visit.decision ? (visit.yes_label || 'Так') : (visit.no_label || 'Ні')}
+                </div>
+              )}
+              {totalVisits > 1 && (
+                <div className="stage-nav">
+                  <button className="stage-nav-btn" onClick={goPrev} disabled={viewIndex <= 0} aria-label="Попередній етап">
+                    <IconChevronLeft size={18} />
+                  </button>
+                  <span className="stage-nav-counter">Запис {viewIndex + 1} з {totalVisits}</span>
+                  <button className="stage-nav-btn" onClick={goNext} disabled={viewIndex >= totalVisits - 1} aria-label="Наступний етап">
+                    <IconChevronRight size={18} />
+                  </button>
+                </div>
+              )}
+            </section>
 
             <StageChat
               dealId={deal.id}
@@ -188,42 +211,33 @@ export default function DealPage() {
               initialCount={visit.comments?.length ?? 0}
               defaultOpen={isActive && isDealActive}
             />
-
-            {/* Comments live in the chat above; the stage action stays at the bottom of the card. */}
-            {isActive && isDealActive && (
-              <div style={{ marginTop: 12 }}>
-                {visit.is_decision && (
-                  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                    <button
-                      className="btn-s"
-                      style={{ flex: 1, background: draft.decision === true ? 'var(--ok)' : undefined, color: draft.decision === true ? '#fff' : undefined }}
-                      onClick={() => setDraft(d => ({ ...d, decision: true }))}
-                    >
-                      <IconCheck size={16} /> {visit.yes_label || 'Так'}
-                    </button>
-                    <button
-                      className="btn-s"
-                      style={{ flex: 1, background: draft.decision === false ? 'var(--err)' : undefined, color: draft.decision === false ? '#fff' : undefined }}
-                      onClick={() => setDraft(d => ({ ...d, decision: false }))}
-                    >
-                      <IconX size={16} /> {visit.no_label || 'Ні'}
-                    </button>
-                  </div>
-                )}
-                <button className="btn-p" onClick={handleAdvance} disabled={saving || cooldown}>
-                  <IconSend size={18} /> {saving ? 'Збереження...' : 'Далі'}
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>
 
-      {totalVisits > 0 && (
-        <div className="step-nav-mini">
-          <button className="step-nav-circle" onClick={goPrev} disabled={viewIndex <= 0}>‹</button>
-          <span className="step-nav-counter">{viewIndex + 1} / {totalVisits}</span>
-          <button className="step-nav-circle accent" onClick={goNext} disabled={viewIndex >= totalVisits - 1}>›</button>
+      {showAction && (
+        <div className="deal-actions">
+          {visit.is_decision && (
+            <div className="dec-row">
+              <button
+                className={`dec-btn dec-btn--yes${draft.decision === true ? ' on' : ''}`}
+                onClick={() => setDraft(d => ({ ...d, decision: true }))}
+                aria-pressed={draft.decision === true}
+              >
+                <IconCheck size={18} /> {visit.yes_label || 'Так'}
+              </button>
+              <button
+                className={`dec-btn dec-btn--no${draft.decision === false ? ' on' : ''}`}
+                onClick={() => setDraft(d => ({ ...d, decision: false }))}
+                aria-pressed={draft.decision === false}
+              >
+                <IconX size={18} /> {visit.no_label || 'Ні'}
+              </button>
+            </div>
+          )}
+          <button className="btn-p" onClick={handleAdvance} disabled={saving || cooldown}>
+            <IconCheck size={20} stroke={2.6} /> {saving ? 'Збереження...' : 'Етап виконано · далі'}
+          </button>
         </div>
       )}
     </div>

@@ -7,9 +7,10 @@ from sqlalchemy.orm import selectinload
 
 from backend.app.core.security import get_current_user
 from backend.app.db.session import get_db
-from backend.app.models.deal import Deal, DealStageProgress, Stage, StageStatus
+from backend.app.models.deal import Deal, DealStageProgress, DealStatus, Stage, StageStatus
 from backend.app.models.user import User
 from backend.app.processes import engine
+from backend.app.processes.registry import PROCESSES
 from backend.app.schemas.deal import (
     DealAdvance,
     DealCreate,
@@ -135,6 +136,7 @@ def _to_progress_response(progress: DealStageProgress) -> DealStageProgressRespo
         stage_id=progress.stage_id,
         stage_name=progress.stage.name,
         stage_code=progress.stage.display_code,
+        role_owner=progress.stage.role_owner,
         is_decision=progress.stage.is_decision,
         yes_label=progress.stage.yes_label,
         no_label=progress.stage.no_label,
@@ -173,4 +175,20 @@ def _to_list_item(deal: Deal) -> DealListItemResponse:
         created_at=deal.created_at,
         current_stage_name=deal.current_stage.name if deal.current_stage else None,
         current_stage_code=deal.current_stage.display_code if deal.current_stage else None,
+        progress_percent=_progress_percent(deal),
     )
+
+
+def _progress_percent(deal: Deal) -> int | None:
+    """Position of the current stage among the process's stages, in display order.
+
+    An estimate, not a count of visits: branches and loops mean a deal skips or repeats stages.
+    """
+    if deal.status == DealStatus.COMPLETED:
+        return 100
+    if deal.status != DealStatus.ACTIVE or not deal.current_stage:
+        return None
+    process = PROCESSES.get(deal.process_type)
+    if not process or not process.stages:
+        return None
+    return min(100, round(deal.current_stage.order_index * 100 / len(process.stages)))

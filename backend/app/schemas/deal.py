@@ -48,6 +48,8 @@ class DealResponse(BaseModel):
 class DealListItemResponse(DealResponse):
     current_stage_name: str | None = None
     current_stage_code: str | None = None
+    # How far the current stage sits in the process's display order, 0–100; None for a closed deal.
+    progress_percent: int | None = None
 
 
 class DealStageCommentResponse(BaseModel):
@@ -65,6 +67,7 @@ class DealStageProgressResponse(BaseModel):
     stage_id: int
     stage_name: str
     stage_code: str
+    role_owner: str | None = None
     is_decision: bool
     yes_label: str | None = None
     no_label: str | None = None
