@@ -87,6 +87,19 @@ async def test_create_deal_starts_at_first_stage(client, worker_user, processes)
 
 
 @pytest.mark.asyncio
+async def test_list_shows_progress_by_stage_position(client, worker_user, processes):
+    deal = await _create(client, worker_user)
+    await _advance(client, worker_user, deal["id"])  # Start -> Gate, stage 2 of 7
+
+    listed = (await client.get("/api/deals/", headers=_auth(worker_user))).json()
+    assert listed[0]["progress_percent"] == 29
+
+    await _advance(client, worker_user, deal["id"], decision=False)  # Gate -> Lost: the deal closes
+    listed = (await client.get("/api/deals/", headers=_auth(worker_user))).json()
+    assert listed[0]["progress_percent"] is None
+
+
+@pytest.mark.asyncio
 async def test_create_deal_unknown_process(client, worker_user):
     response = await client.post(
         "/api/deals/",

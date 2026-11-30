@@ -11,11 +11,19 @@ function getAuthHeaders() {
   if (tg?.initData) {
     return { 'X-Telegram-Init-Data': tg.initData };
   }
-  // Outside Telegram, local development signs in as the seeded admin.
+  // Outside Telegram, local development signs in as the seeded admin, or as another user.
   if (import.meta.env.DEV) {
-    return { 'X-Dev-Telegram-Id': import.meta.env.VITE_DEV_TELEGRAM_ID ?? '123456789' };
+    return { 'X-Dev-Telegram-Id': devTelegramId() };
   }
   return {};
+}
+
+// Development only: open the app with `?as=<telegram id>` to sign this browser tab in as that
+// user, so two tabs can talk to each other. sessionStorage keeps the choice per tab.
+function devTelegramId() {
+  const asParam = new URLSearchParams(window.location.search).get('as');
+  if (asParam) sessionStorage.setItem('devTelegramId', asParam);
+  return sessionStorage.getItem('devTelegramId') ?? import.meta.env.VITE_DEV_TELEGRAM_ID ?? '123456789';
 }
 
 async function request(path, options = {}) {
@@ -67,9 +75,11 @@ export const api = {
   // Stage messages
   getStageMessages: (dealId, progressId, afterId = null) =>
     request(`/deals/${dealId}/stages/${progressId}/messages${afterId ? `?after_id=${afterId}` : ''}`),
-  postStageMessage: (dealId, progressId, text, isComment = false) =>
+  postStageMessage: (dealId, progressId, { text, isComment = false, replyToId = null, mentionedUserIds = [] }) =>
     request(`/deals/${dealId}/stages/${progressId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ text, is_comment: isComment }),
+      body: JSON.stringify({
+        text, is_comment: isComment, reply_to_id: replyToId, mentioned_user_ids: mentionedUserIds,
+      }),
     }),
 };

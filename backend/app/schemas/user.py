@@ -29,7 +29,7 @@ class UserResponse(BaseModel):
 
 
 class UserBriefResponse(BaseModel):
-    """Minimal user info — colleague picker, comment author/recipient."""
+    """Minimal user info — colleague picker for @ mentions."""
 
     id: int
     first_name: str

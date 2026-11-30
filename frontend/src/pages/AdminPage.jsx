@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
-import { IconBell, IconChartBar, IconList, IconUserPlus } from '@tabler/icons-react';
+import { IconUserPlus } from '@tabler/icons-react';
 import CreateUserModal from '../components/admin/CreateUserModal';
 import UsersTab from '../components/admin/UsersTab';
 
 let adminCache = null;
 
 export default function AdminPage() {
-  const navigate = useNavigate();
   const [users, setUsers] = useState(adminCache?.users ?? []);
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(!adminCache);
@@ -66,21 +65,7 @@ export default function AdminPage() {
         <UsersTab users={users} currentUserId={me?.id} onToggleActive={handleToggleActive} />
       </div>
 
-      <div className="tabbar">
-        <button className="tab on">
-          <IconChartBar size={22} />
-          <span>Огляд</span>
-          <div className="tab-indicator" />
-        </button>
-        <button className="tab" onClick={() => navigate('/')}>
-          <IconList size={22} />
-          <span>Обʼєкти</span>
-        </button>
-        <button className="tab" onClick={() => navigate('/notifications')} style={{ position: 'relative' }}>
-          <IconBell size={22} />
-          <span>Сповіщення</span>
-        </button>
-      </div>
+      <TabBar active="admin" isAdmin />
 
       {userModalOpen && (
         <CreateUserModal onCreate={handleCreateUser} onClose={() => setUserModalOpen(false)} />

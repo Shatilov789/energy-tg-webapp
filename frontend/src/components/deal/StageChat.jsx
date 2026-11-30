@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus } from '@tabler/icons-react';
+import {
+  IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus, IconArrowBackUp, IconX,
+} from '@tabler/icons-react';
 import { api } from '../../api/client';
 import { formatShortDateTime } from '../../utils/date';
+import MentionList from './MentionList';
+import { splitMentions } from './mentions';
+import useMentionInput from './useMentionInput';
 
 // How often an open chat asks for new messages. A persistent connection replaces this later (#36).
 const POLL_MS = 4000;
@@ -10,6 +15,8 @@ const MAX_LENGTH = 2000;
 const COUNTER_FROM = 1800;
 // Stick to the bottom on new messages only if the person has not scrolled up to read older ones.
 const NEAR_BOTTOM_PX = 60;
+// How long the original message stays highlighted after a tap on its quote.
+const HIGHLIGHT_MS = 1500;
 
 function authorName(author) {
   if (!author) return 'Невідомий';
@@ -27,9 +34,15 @@ function mergeMessages(current, incoming) {
  * Messages under one stage visit in one panel with the input: open on the stage in work,
  * collapsed to its header on others. Own messages sit on the right, others' on the left.
  * Stage comments are written in their own field above and highlighted in the thread.
+ * A tap on any message picks it for a reply (sent from the chat input); a tap on a quote
+ * scrolls to the original message.
+ * `focusMessageId` (from a notification link) scrolls to that message and highlights it once
+ * the thread loads, then `onFocused` is called.
  * The parent remounts it per visit (key), so state never leaks between stages.
  */
-export default function StageChat({ dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false }) {
+export default function StageChat({
+  dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false, focusMessageId = null, onFocused,
+}) {
   const [open, setOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState(null); // null until the first load
   // Two drafts: the stage comment field above the chat and the chat input below.
@@ -37,11 +50,27 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
   const [commentText, setCommentText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [highlightId, setHighlightId] = useState(null);
   const lastIdRef = useRef(null);
   // Set synchronously: a second tap before re-render must not send the message twice.
   const sendingRef = useRef(false);
   const stickToBottomRef = useRef(true);
   const listRef = useRef(null);
+  const inputRef = useRef(null);
+  const commentRef = useRef(null);
+  const highlightTimer = useRef(null);
+  // Colleagues for @ mentions, loaded once the chat opens.
+  const [colleagues, setColleagues] = useState([]);
+  const chatMentions = useMentionInput({ value: text, setValue: setText, inputRef, colleagues });
+  const commentMentions = useMentionInput({
+    value: commentText, setValue: setCommentText, inputRef: commentRef, colleagues,
+  });
+
+  useEffect(() => {
+    if (!open || colleagues.length > 0) return;
+    api.getColleagues().then(setColleagues).catch(err => console.error(err));
+  }, [open]);
 
   function addMessages(incoming) {
     if (incoming.length === 0) {
@@ -82,22 +111,65 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
     if (list && stickToBottomRef.current) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
+  // After the first load: show the message a notification points at instead of the newest one.
+  useEffect(() => {
+    if (!focusMessageId || messages === null) return;
+    if (flashMessage(focusMessageId)) stickToBottomRef.current = false;
+    onFocused?.();
+  }, [messages === null]);
+
+  useEffect(() => () => clearTimeout(highlightTimer.current), []);
+
   function handleScroll() {
     const list = listRef.current;
     stickToBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
   }
 
+  function pickForReply(message) {
+    setReplyTo(message);
+    inputRef.current?.focus();
+  }
+
+  function showOriginal(event, messageId) {
+    event.stopPropagation(); // the tap belongs to the quote, not to picking this message for a reply
+    flashMessage(messageId);
+  }
+
+  /** Scroll a message into view and highlight it briefly; false if it is not in the thread. */
+  function flashMessage(messageId) {
+    const target = listRef.current?.querySelector(`[data-msg-id="${messageId}"]`);
+    if (!target) return false;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightId(messageId);
+    clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return true;
+  }
+
+  // A comment comes from the field above; a chat message (and so a reply) from the input below.
   async function handleSend(isComment) {
     const trimmed = (isComment ? commentText : text).trim();
+    const mentions = isComment ? commentMentions : chatMentions;
     if (!trimmed || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
-      const message = await api.postStageMessage(dealId, progressId, trimmed, isComment);
+      const message = await api.postStageMessage(dealId, progressId, {
+        text: trimmed,
+        isComment,
+        replyToId: isComment ? null : replyTo?.id,
+        mentionedUserIds: mentions.ids(),
+      });
       stickToBottomRef.current = true;
       addMessages([message]);
-      if (isComment) setCommentText(''); else setText('');
+      mentions.reset();
+      if (isComment) {
+        setCommentText('');
+      } else {
+        setText('');
+        setReplyTo(null);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -108,86 +180,127 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
 
   const count = messages ? messages.length : initialCount;
   const title = count > 0 ? `Переписка · ${count}` : 'Переписка';
+  const draftLength = Math.max(text.length, commentText.length);
 
   return (
     <>
-    {open && (
-      <div className="chat-comment">
-        <textarea
-          className="chat-input"
-          rows={2}
-          maxLength={MAX_LENGTH}
-          placeholder="Коментар до етапу"
-          value={commentText}
-          onChange={e => setCommentText(e.target.value)}
-        />
-        <button
-          className="chat-send chat-send--comment"
-          onClick={() => handleSend(true)}
-          disabled={sending || !commentText.trim()}
-          aria-label="Додати коментар"
-        >
-          <IconPlus size={18} />
-        </button>
-      </div>
-    )}
-    <div className="chat">
-      <button className="chat-hdr" onClick={() => setOpen(o => !o)}>
-        <IconMessageCircle size={15} /> {title}
-        {open
-          ? <IconChevronUp size={15} className="chat-hdr-chevron" />
-          : <IconChevronDown size={15} className="chat-hdr-chevron" />}
-      </button>
-
       {open && (
-        <>
-          <div className="chat-list" ref={listRef} onScroll={handleScroll}>
-            {messages === null && <div className="chat-empty">Завантаження...</div>}
-            {messages?.length === 0 && <div className="chat-empty">Повідомлень поки немає</div>}
-            {messages?.map(m => {
-              const mine = m.author?.id === currentUserId;
-              return (
-                <div
-                  key={m.id}
-                  className={`chat-msg${mine ? ' chat-msg--mine' : ''}${m.is_comment ? ' chat-msg--comment' : ''}`}
-                >
-                  <div className="chat-bubble">
-                    {m.is_comment && <div className="chat-comment-label">Коментар</div>}
-                    {!mine && <div className="chat-author">{authorName(m.author)}</div>}
-                    {m.reply_to && (
-                      <div className={`chat-quote${m.reply_to.is_comment ? ' chat-quote--comment' : ''}`}>
-                        <span className="chat-quote-author">{authorName(m.reply_to.author)}</span>
-                        {m.reply_to.text}
-                      </div>
-                    )}
-                    <div className="chat-text">{m.text}</div>
-                    <div className="chat-time">{formatShortDateTime(m.created_at)}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="chat-form">
-            <textarea
-              className="chat-input"
-              rows={1}
-              maxLength={MAX_LENGTH}
-              placeholder="Повідомлення"
-              value={text}
-              onChange={e => setText(e.target.value)}
-            />
-            <button className="chat-send" onClick={() => handleSend(false)} disabled={sending || !text.trim()} aria-label="Надіслати">
-              <IconSend size={16} />
-            </button>
-          </div>
-          {Math.max(text.length, commentText.length) >= COUNTER_FROM && (
-            <div className="chat-note">{Math.max(text.length, commentText.length)} / {MAX_LENGTH}</div>
-          )}
-          {error && <div className="chat-note chat-note--error">{error}</div>}
-        </>
+        <div className="chat-comment">
+          <textarea
+            ref={commentRef}
+            className="chat-input"
+            rows={2}
+            maxLength={MAX_LENGTH}
+            placeholder="Коментар до етапу"
+            value={commentText}
+            onChange={commentMentions.handleChange}
+            onBlur={commentMentions.close}
+          />
+          <button
+            className="chat-send chat-send--comment"
+            onClick={() => handleSend(true)}
+            disabled={sending || !commentText.trim()}
+            aria-label="Додати коментар"
+          >
+            <IconPlus size={18} />
+          </button>
+        </div>
       )}
-    </div>
+      {open && <MentionList users={commentMentions.matches} onPick={commentMentions.pick} />}
+
+      <div className="chat">
+        <button className="chat-hdr" onClick={() => setOpen(o => !o)}>
+          <IconMessageCircle size={15} /> {title}
+          {open
+            ? <IconChevronUp size={15} className="chat-hdr-chevron" />
+            : <IconChevronDown size={15} className="chat-hdr-chevron" />}
+        </button>
+
+        {open && (
+          <>
+            <div className="chat-list" ref={listRef} onScroll={handleScroll}>
+              {messages === null && <div className="chat-empty">Завантаження...</div>}
+              {messages?.length === 0 && <div className="chat-empty">Повідомлень поки немає</div>}
+              {messages?.map(m => {
+                // Comments always sit on the left with their author; only own chat messages go right.
+                const mine = m.author?.id === currentUserId && !m.is_comment;
+                const classes = [
+                  'chat-msg',
+                  mine && 'chat-msg--mine',
+                  m.is_comment && 'chat-msg--comment',
+                  m.id === replyTo?.id && 'chat-msg--picked',
+                  m.id === highlightId && 'chat-msg--highlight',
+                ].filter(Boolean).join(' ');
+                return (
+                  <div key={m.id} data-msg-id={m.id} className={classes}>
+                    <div className="chat-bubble" onClick={() => pickForReply(m)} title="Відповісти">
+                      {m.is_comment && <div className="chat-comment-label">Коментар</div>}
+                      {!mine && <div className="chat-author">{authorName(m.author)}</div>}
+                      {m.reply_to && (
+                        <div
+                          className={`chat-quote${m.reply_to.is_comment ? ' chat-quote--comment' : ''}`}
+                          onClick={e => showOriginal(e, m.reply_to.id)}
+                        >
+                          <span className="chat-quote-author">{authorName(m.reply_to.author)}</span>
+                          {m.reply_to.text}
+                        </div>
+                      )}
+                      <div className="chat-text">
+                        {splitMentions(m.text, m.mentions).map((part, i) => (part.user ? (
+                          <span
+                            key={i}
+                            className={`chat-mention${part.user.id === currentUserId ? ' chat-mention--me' : ''}`}
+                          >
+                            {part.text}
+                          </span>
+                        ) : part.text))}
+                      </div>
+                      <div className="chat-time">{formatShortDateTime(m.created_at)}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {replyTo && (
+              <div className={`chat-reply-bar${replyTo.is_comment ? ' chat-reply-bar--comment' : ''}`}>
+                <IconArrowBackUp size={16} className="chat-reply-bar-icon" />
+                <div className="chat-reply-bar-content">
+                  <span className="chat-reply-bar-author">{authorName(replyTo.author)}</span>
+                  {replyTo.text}
+                </div>
+                <button className="chat-reply-cancel" onClick={() => setReplyTo(null)} aria-label="Скасувати відповідь">
+                  <IconX size={16} />
+                </button>
+              </div>
+            )}
+
+            <MentionList users={chatMentions.matches} onPick={chatMentions.pick} />
+            <div className="chat-form">
+              <textarea
+                ref={inputRef}
+                className="chat-input"
+                rows={1}
+                maxLength={MAX_LENGTH}
+                placeholder={replyTo ? 'Відповідь' : 'Повідомлення'}
+                value={text}
+                onChange={chatMentions.handleChange}
+                onBlur={chatMentions.close}
+              />
+              <button
+                className="chat-send"
+                onClick={() => handleSend(false)}
+                disabled={sending || !text.trim()}
+                aria-label="Надіслати"
+              >
+                <IconSend size={16} />
+              </button>
+            </div>
+            {draftLength >= COUNTER_FROM && <div className="chat-note">{draftLength} / {MAX_LENGTH}</div>}
+            {error && <div className="chat-note chat-note--error">{error}</div>}
+          </>
+        )}
+      </div>
     </>
   );
 }

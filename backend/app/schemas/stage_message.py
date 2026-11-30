@@ -3,10 +3,11 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 MESSAGE_MAX_LENGTH = 2000
 QUOTE_LENGTH = 100
+MAX_MENTIONS = 20
 
 MessageText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_MAX_LENGTH)]
 
@@ -15,6 +16,10 @@ class StageMessageCreate(BaseModel):
     text: MessageText
     # A stage comment: written in its own field, highlighted in the chat.
     is_comment: bool = False
+    # The message this one answers; it must be in the same stage visit.
+    reply_to_id: int | None = None
+    # Users mentioned with @ in the text (ids, not names: names repeat and contain spaces).
+    mentioned_user_ids: list[int] = Field(default_factory=list, max_length=MAX_MENTIONS)
 
 
 class MessageAuthor(BaseModel):
@@ -39,3 +44,4 @@ class StageMessageResponse(BaseModel):
     is_comment: bool
     created_at: datetime
     reply_to: MessageQuote | None = None
+    mentions: list[MessageAuthor] = []

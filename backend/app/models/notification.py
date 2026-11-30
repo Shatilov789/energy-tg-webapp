@@ -12,7 +12,8 @@ from backend.app.db.base import Base
 class NotificationType(str, enum.Enum):
     # Stored as a plain string (no database enum), so adding a kind needs no migration.
     REMINDER = "reminder"
-    STEP_COMMENT = "step_comment"
+    STAGE_REPLY = "stage_reply"
+    STAGE_MENTION = "stage_mention"
 
 
 class Notification(Base):
@@ -28,6 +29,10 @@ class Notification(Base):
     # The stage visit the notification is about, so the app can open that stage.
     progress_id: Mapped[int | None] = mapped_column(
         ForeignKey("deal_stage_progress.id", ondelete="SET NULL"), nullable=True
+    )
+    # The stage message the notification is about, so the app can highlight it.
+    message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("deal_stage_comments.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -3,15 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { formatDate, daysSinceLabel } from '../utils/date';
-import {
-  IconBolt,
-  IconBell,
-  IconList,
-  IconLayoutDashboard,
-  IconClipboardOff,
-  IconGitBranch,
-} from '@tabler/icons-react';
-import { DEAL_STATUS_LABELS, getProcessIcon } from '../processes';
+import { IconClipboardOff } from '@tabler/icons-react';
+import TabBar from '../components/TabBar';
+import { DEAL_STATUS_LABELS, getProcessIcon, getProcessTone } from '../processes';
 
 // Last successful snapshot: returning to the page renders it at once,
 // without a spinner, while a quiet refetch runs in the background.
@@ -65,30 +59,27 @@ export default function HomePage() {
     <div className="page">
       <div className="tbar">
         <div style={{ flex: 1 }}>
-          <h1>Мої обʼєкти</h1>
-          <div className="tbar-s">{active.length} активних</div>
+          <h1>Обʼєкти</h1>
+          <div className="tbar-s">{active.length} в роботі</div>
         </div>
-        <button className="fab-create" onClick={() => navigate('/deals/new')}>
-          <IconBolt size={22} strokeWidth={2.5} />
-        </button>
       </div>
 
-      <div className="adm-tabs">
+      <div className="seg" role="tablist">
         <button
-          className={`adm-tab${homeTab === 'active' ? ' on' : ''}`}
+          role="tab"
+          aria-selected={homeTab === 'active'}
+          className={`seg-btn${homeTab === 'active' ? ' on' : ''}`}
           onClick={() => setHomeTab('active')}
         >
-          В роботі
-          {active.length > 0 && <span className="adm-tab-badge">{active.length}</span>}
+          В роботі <span className="seg-count">{active.length}</span>
         </button>
         <button
-          className={`adm-tab${homeTab === 'completed' ? ' on' : ''}`}
+          role="tab"
+          aria-selected={homeTab === 'completed'}
+          className={`seg-btn${homeTab === 'completed' ? ' on' : ''}`}
           onClick={() => setHomeTab('completed')}
         >
-          Завершені
-          {completed.length > 0 && (
-            <span className="adm-tab-badge" style={{ background: 'var(--ok)' }}>{completed.length}</span>
-          )}
+          Завершені <span className="seg-count">{completed.length}</span>
         </button>
       </div>
 
@@ -116,59 +107,40 @@ export default function HomePage() {
         )}
       </div>
 
-      <div className="tabbar">
-        <button className="tab on">
-          <IconList size={22} />
-          <span>Обʼєкти</span>
-          <div className="tab-indicator" />
-        </button>
-        <button className="tab" onClick={() => navigate('/deals/new')}>
-          <IconBolt size={22} />
-          <span>Створити</span>
-        </button>
-        <button className="tab" onClick={() => navigate('/notifications')} style={{ position: 'relative' }}>
-          <IconBell size={22} />
-          <span>Сповіщення</span>
-          {unreadCount > 0 && <span className="tab-notif-badge">{unreadCount}</span>}
-        </button>
-        {isAdmin && (
-          <button className="tab" onClick={() => navigate('/admin')}>
-            <IconLayoutDashboard size={22} />
-            <span>Адмін</span>
-          </button>
-        )}
-      </div>
+      <TabBar active="deals" unreadCount={unreadCount} isAdmin={isAdmin} />
     </div>
   );
 
   function renderDealCard(deal, isComplete = false) {
-    const badgeCls = isComplete ? 'bdg-ok' : 'bdg-pend';
     const ProcessIcon = getProcessIcon(deal.process_type);
+    const progress = deal.progress_percent;
     return (
-      <div className="obj-card" key={deal.id} onClick={() => openDeal(deal)}>
-        <div className="obj-row">
-          <div className="ci ci-a">
-            <ProcessIcon size={20} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
-                {deal.client_name}
-              </span>
-              <span className={`bdg ${badgeCls}`}>{DEAL_STATUS_LABELS[deal.status] || deal.status}</span>
-            </div>
-            <div className="obj-meta">
-              {deal.process_type} · {deal.client_phone} · {formatDate(deal.created_at)} · {daysSinceLabel(deal.created_at)}
-            </div>
-            {!isComplete && deal.current_stage_name && (
-              <div className="obj-meta" style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                <IconGitBranch size={11} />
-                {deal.current_stage_code}: {deal.current_stage_name}
-              </div>
-            )}
-          </div>
+      <button className="obj-card" key={deal.id} onClick={() => openDeal(deal)}>
+        <div className={`obj-icon tone-${getProcessTone(deal.process_type)}`}>
+          <ProcessIcon size={22} />
         </div>
-      </div>
+        <div className="obj-main">
+          <div className="obj-top">
+            <span className="obj-name">{deal.client_name}</span>
+            <span className="obj-age">{daysSinceLabel(deal.created_at)}</span>
+          </div>
+          <div className="obj-meta">
+            {deal.process_type}
+            {isComplete
+              ? ` · ${DEAL_STATUS_LABELS[deal.status] || deal.status} · ${formatDate(deal.created_at)}`
+              : deal.current_stage_code && ` · етап ${deal.current_stage_code}`}
+          </div>
+          {!isComplete && deal.current_stage_name && <div className="obj-stage">{deal.current_stage_name}</div>}
+          {progress != null && (
+            <div className="obj-progress-row">
+              <div className="obj-progress-bar">
+                <div className="obj-progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+              <span className="obj-progress-val">{progress}%</span>
+            </div>
+          )}
+        </div>
+      </button>
     );
   }
 }

@@ -1,17 +1,27 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import {
   IconAlertCircle,
+  IconAt,
   IconBell,
   IconBellOff,
   IconChecks,
-  IconList,
-  IconPlus,
-  IconLayoutDashboard,
   IconMessageCircle,
 } from '@tabler/icons-react';
+
+// Notifications that lead to a message in a stage chat.
+const STAGE_MESSAGE = {
+  icon: IconMessageCircle,
+  bgColor: 'rgba(59,139,235,.12)',
+  color: 'var(--acc2)',
+  actionLabel: 'Переглянути',
+  actionColor: 'var(--acc2)',
+  unreadCls: 'ni-unread-info',
+  dotColor: 'var(--acc2)',
+};
 
 const TYPE_CONFIG = {
   reminder: {
@@ -23,15 +33,8 @@ const TYPE_CONFIG = {
     unreadCls: 'ni-unread-error',
     dotColor: 'var(--err)',
   },
-  step_comment: {
-    icon: IconMessageCircle,
-    bgColor: 'rgba(59,139,235,.12)',
-    color: 'var(--acc2)',
-    actionLabel: 'Переглянути',
-    actionColor: 'var(--acc2)',
-    unreadCls: 'ni-unread-info',
-    dotColor: 'var(--acc2)',
-  },
+  stage_reply: STAGE_MESSAGE,
+  stage_mention: { ...STAGE_MESSAGE, icon: IconAt },
 };
 
 const DEFAULT_TYPE = {
@@ -46,6 +49,17 @@ const DEFAULT_TYPE = {
 
 let notificationsCache = null;
 let notifUserCache = null;
+
+/** Where a notification leads: its object, opened on its stage and message when it has them.
+ * The Telegram push button builds the same link (backend notification_path). */
+function notificationLink(n) {
+  if (!n.deal_id) return '/';
+  const params = new URLSearchParams();
+  if (n.progress_id) params.set('stage', n.progress_id);
+  if (n.progress_id && n.message_id) params.set('message', n.message_id);
+  const query = params.toString();
+  return `/deals/${n.deal_id}${query ? `?${query}` : ''}`;
+}
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
@@ -157,7 +171,7 @@ export default function NotificationsPage() {
                           style={{ background: cfg.actionColor }}
                           onClick={e => {
                             e.stopPropagation();
-                            navigate(n.deal_id ? `/deals/${n.deal_id}` : '/');
+                            navigate(notificationLink(n));
                           }}
                         >
                           {cfg.actionLabel}
@@ -181,27 +195,7 @@ export default function NotificationsPage() {
         )}
       </div>
 
-      <div className="tabbar">
-        <button className="tab" onClick={() => navigate('/')}>
-          <IconList size={22} />
-          <span>Обʼєкти</span>
-        </button>
-        <button className="tab" onClick={() => navigate('/deals/new')}>
-          <IconPlus size={22} />
-          <span>Створити</span>
-        </button>
-        <button className="tab on">
-          <IconBell size={22} />
-          <span>Сповіщення</span>
-          <div className="tab-indicator" />
-        </button>
-        {isAdmin && (
-          <button className="tab" onClick={() => navigate('/admin')}>
-            <IconLayoutDashboard size={22} />
-            <span>Адмін</span>
-          </button>
-        )}
-      </div>
+      <TabBar active="notifications" unreadCount={unread} isAdmin={isAdmin} />
     </div>
   );
 }

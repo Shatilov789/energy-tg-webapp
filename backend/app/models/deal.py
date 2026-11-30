@@ -1,4 +1,4 @@
-"""Business process models: Deal, Stage catalog, DealStageProgress, DealStageComment.
+"""Business process models: Deal, Stage catalog, DealStageProgress, DealStageComment and its mentions.
 
 Multi-role handoff pipeline; in the interface a deal is called an object («Обʼєкт»).
 Each process is defined in backend/app/processes/.
@@ -7,7 +7,7 @@ Each process is defined in backend/app/processes/.
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, String, Table, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.base import Base
@@ -112,6 +112,15 @@ class DealStageProgress(Base):
         return f"<DealStageProgress {self.id} deal={self.deal_id} stage={self.stage_id}>"
 
 
+# Who a stage message mentions with @: one row per message and mentioned user.
+deal_stage_mentions = Table(
+    "deal_stage_mentions",
+    Base.metadata,
+    Column("message_id", ForeignKey("deal_stage_comments.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
 class DealStageComment(Base):
     """Discussion thread on a deal stage visit."""
 
@@ -122,7 +131,6 @@ class DealStageComment(Base):
         ForeignKey("deal_stage_progress.id", ondelete="CASCADE"), index=True
     )
     author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    recipient_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("deal_stage_comments.id"), nullable=True)
     comment_text: Mapped[str] = mapped_column(Text)
     is_system_event: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
@@ -134,7 +142,7 @@ class DealStageComment(Base):
     # Relationships
     progress: Mapped["DealStageProgress"] = relationship(back_populates="comments")
     author: Mapped["User | None"] = relationship(foreign_keys=[author_id])
-    recipient: Mapped["User | None"] = relationship(foreign_keys=[recipient_id])
+    mentioned_users: Mapped[list["User"]] = relationship(secondary=deal_stage_mentions, order_by="User.id")
     reply_to: Mapped["DealStageComment | None"] = relationship(
         "DealStageComment", foreign_keys=[reply_to_id], remote_side=[id], uselist=False
     )
