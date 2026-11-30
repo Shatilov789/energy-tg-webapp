@@ -184,7 +184,8 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
               {messages === null && <div className="chat-empty">Завантаження...</div>}
               {messages?.length === 0 && <div className="chat-empty">Повідомлень поки немає</div>}
               {messages?.map(m => {
-                const mine = m.author?.id === currentUserId;
+                // Comments always sit on the left with their author; only own chat messages go right.
+                const mine = m.author?.id === currentUserId && !m.is_comment;
                 const classes = [
                   'chat-msg',
                   mine && 'chat-msg--mine',
