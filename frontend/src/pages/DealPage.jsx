@@ -6,7 +6,7 @@ import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import StageChat from '../components/deal/StageChat';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
 import { daysSinceLabel } from '../utils/date';
-import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconPhone } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconBell } from '@tabler/icons-react';
 
 // Which history card to open: a stage the last move just entered (so the person stays on their
 // branch), else the first stage still in work, else the latest record.
@@ -39,6 +39,11 @@ export default function DealPage() {
 
   useEffect(() => { loadData(); }, [dealId]);
   useEffect(() => { api.getMe().then(setMe).catch(() => setMe(null)); }, []);
+  // The bell in the header shows a dot while there are unread notifications.
+  const [unreadCount, setUnreadCount] = useState(0);
+  useEffect(() => {
+    api.getUnreadCount().then(r => setUnreadCount(r.count ?? 0)).catch(() => setUnreadCount(0));
+  }, []);
   useEffect(() => () => clearTimeout(cooldownTimer.current), []);
 
   // Loads the deal and opens the stage in work (see pickIndex). The draft survives only if that
@@ -114,9 +119,10 @@ export default function DealPage() {
   }
 
   const processLabel = deal.process_type;
-  const dealSub = isDealActive
+  const dealState = isDealActive
     ? `${processLabel} · в роботі ${daysSinceLabel(deal.created_at)}`
     : `${processLabel} · ${DEAL_STATUS_LABELS[deal.status]}`;
+  const dealSub = [deal.client_phone, dealState].filter(Boolean).join(' · ');
   const showAction = visit && isActive && isDealActive;
 
   return (
@@ -129,11 +135,10 @@ export default function DealPage() {
           <div className="deal-hdr-title">{deal.client_name}</div>
           <div className="deal-hdr-sub">{dealSub}</div>
         </div>
-        {deal.client_phone && (
-          <a className="deal-call" href={`tel:${deal.client_phone}`} aria-label={`Подзвонити: ${deal.client_phone}`}>
-            <IconPhone size={20} />
-          </a>
-        )}
+        <button className="deal-hdr-btn" onClick={() => navigate('/notifications')} aria-label="Сповіщення">
+          <IconBell size={20} />
+          {unreadCount > 0 && <span className="deal-hdr-dot"><span className="sr-only">{unreadCount} непрочитаних</span></span>}
+        </button>
       </header>
 
       <div className="sc deal-sc">

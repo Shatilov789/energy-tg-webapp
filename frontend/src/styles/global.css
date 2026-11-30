@@ -1881,16 +1881,29 @@ textarea, input, button, select {
 .deal-hdr-main { flex: 1; min-width: 0; }
 .deal-hdr-title { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .deal-hdr-sub { font-size: 13px; color: var(--mu); margin-top: 1px; }
-.deal-call {
+/* Round header button: the bell to notifications, with a dot while something is unread */
+.deal-hdr-btn {
+  position: relative;
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--acc-soft);
-  color: var(--acc-ink);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--tx);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  cursor: pointer;
+}
+.deal-hdr-dot {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-dot);
 }
 .deal-sc { padding: 4px 20px 16px; }
 
