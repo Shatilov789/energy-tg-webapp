@@ -3,7 +3,7 @@
 import logging
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
 from backend.app.core.config import settings
@@ -19,10 +19,16 @@ bot_app: Application | None = None
 pending_access_requests: dict[int, dict] = {}
 
 
-def _open_webapp_markup() -> InlineKeyboardMarkup | None:
-    if not settings.webapp_url:
+def _open_webapp_markup(path: str = "") -> InlineKeyboardMarkup | None:
+    """A button that opens the Mini App inside Telegram (signed in), optionally on a given page.
+
+    A plain `url` button would open the page as a website, without the Telegram sign-in data.
+    Telegram accepts Mini App buttons only with an https address.
+    """
+    if not settings.webapp_url.startswith("https://"):
         return None
-    return InlineKeyboardMarkup([[InlineKeyboardButton("Відкрити Energy CRM →", url=settings.webapp_url)]])
+    url = settings.webapp_url.rstrip("/") + path
+    return InlineKeyboardMarkup([[InlineKeyboardButton("Відкрити Energy CRM →", web_app=WebAppInfo(url=url))]])
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -144,17 +150,12 @@ async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(f"Ваш Telegram ID: `{user.id}`", parse_mode="Markdown")
 
 
-async def send_telegram_notification(telegram_id: int, text: str) -> None:
-    """Send a Telegram push notification. Silently skipped when the bot is not running."""
+async def send_telegram_notification(telegram_id: int, text: str, path: str = "") -> None:
+    """Send a Telegram push whose button opens the app on `path`. Skipped when the bot is not running."""
     if not bot_app:
         return
     try:
-        kwargs: dict = {"chat_id": telegram_id, "text": text}
-        if settings.webapp_url:
-            kwargs["reply_markup"] = InlineKeyboardMarkup(
-                [[InlineKeyboardButton("Відкрити Energy CRM →", url=settings.webapp_url)]]
-            )
-        await bot_app.bot.send_message(**kwargs)
+        await bot_app.bot.send_message(chat_id=telegram_id, text=text, reply_markup=_open_webapp_markup(path))
     except Exception as e:
         logger.warning("Telegram push not sent (user tg_id=%d): %s", telegram_id, e)
 

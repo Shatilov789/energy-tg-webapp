@@ -33,9 +33,13 @@ function mergeMessages(current, incoming) {
  * Stage comments are written in their own field above and highlighted in the thread.
  * A tap on any message picks it for a reply (sent from the chat input); a tap on a quote
  * scrolls to the original message.
+ * `focusMessageId` (from a notification link) scrolls to that message and highlights it once
+ * the thread loads, then `onFocused` is called.
  * The parent remounts it per visit (key), so state never leaks between stages.
  */
-export default function StageChat({ dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false }) {
+export default function StageChat({
+  dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false, focusMessageId = null, onFocused,
+}) {
   const [open, setOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState(null); // null until the first load
   // Two drafts: the stage comment field above the chat and the chat input below.
@@ -92,6 +96,13 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
     if (list && stickToBottomRef.current) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
+  // After the first load: show the message a notification points at instead of the newest one.
+  useEffect(() => {
+    if (!focusMessageId || messages === null) return;
+    if (flashMessage(focusMessageId)) stickToBottomRef.current = false;
+    onFocused?.();
+  }, [messages === null]);
+
   useEffect(() => () => clearTimeout(highlightTimer.current), []);
 
   function handleScroll() {
@@ -106,12 +117,18 @@ export default function StageChat({ dealId, progressId, currentUserId, initialCo
 
   function showOriginal(event, messageId) {
     event.stopPropagation(); // the tap belongs to the quote, not to picking this message for a reply
+    flashMessage(messageId);
+  }
+
+  /** Scroll a message into view and highlight it briefly; false if it is not in the thread. */
+  function flashMessage(messageId) {
     const target = listRef.current?.querySelector(`[data-msg-id="${messageId}"]`);
-    if (!target) return;
+    if (!target) return false;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setHighlightId(messageId);
     clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return true;
   }
 
   // A comment comes from the field above; a chat message (and so a reply) from the input below.

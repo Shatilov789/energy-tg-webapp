@@ -246,12 +246,13 @@ async def test_reply_notifies_the_quoted_author(
     progress_id = deal["active_stages"][0]["id"]
     question = (await _post(client, worker_user, deal["id"], progress_id, "Хто поїде?")).json()
 
-    await _post(client, second_worker, deal["id"], progress_id, "Я поїду", reply_to_id=question["id"])
+    reply = (await _post(client, second_worker, deal["id"], progress_id, "Я поїду", reply_to_id=question["id"])).json()
 
     [notification] = await _notifications(db, worker_user)
     assert notification.type == NotificationType.STAGE_REPLY
     assert notification.deal_id == deal["id"]
     assert notification.progress_id == progress_id
+    assert notification.message_id == reply["id"]
     assert notification.title == "Second Worker відповідає на ваше повідомлення"
     assert "Етап 1: First" in notification.message
     assert notification.message.endswith("Я поїду")

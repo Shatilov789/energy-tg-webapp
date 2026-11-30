@@ -15,6 +15,7 @@ class NotificationResponse(BaseModel):
     is_read: bool
     deal_id: int | None = None
     progress_id: int | None = None
+    message_id: int | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

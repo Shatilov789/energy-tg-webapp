@@ -45,6 +45,17 @@ const DEFAULT_TYPE = {
 let notificationsCache = null;
 let notifUserCache = null;
 
+/** Where a notification leads: its object, opened on its stage and message when it has them.
+ * The Telegram push button builds the same link (backend notification_path). */
+function notificationLink(n) {
+  if (!n.deal_id) return '/';
+  const params = new URLSearchParams();
+  if (n.progress_id) params.set('stage', n.progress_id);
+  if (n.progress_id && n.message_id) params.set('message', n.message_id);
+  const query = params.toString();
+  return `/deals/${n.deal_id}${query ? `?${query}` : ''}`;
+}
+
 export default function NotificationsPage() {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState(notificationsCache ?? []);
@@ -155,7 +166,7 @@ export default function NotificationsPage() {
                           style={{ background: cfg.actionColor }}
                           onClick={e => {
                             e.stopPropagation();
-                            navigate(n.deal_id ? `/deals/${n.deal_id}` : '/');
+                            navigate(notificationLink(n));
                           }}
                         >
                           {cfg.actionLabel}

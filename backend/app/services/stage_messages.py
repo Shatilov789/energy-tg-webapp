@@ -76,7 +76,7 @@ async def add_message(
     await db.flush()
 
     if target is not None:
-        await _notify_reply(db, visit=visit, target=target, author=author, text=text)
+        await _notify_reply(db, visit=visit, target=target, reply=message, author=author)
 
     # Reload to pick up the server-side created_at and the relationships the response needs.
     result = await db.execute(
@@ -117,7 +117,7 @@ async def _get_reply_target(db: AsyncSession, *, progress_id: int, message_id: i
 
 
 async def _notify_reply(
-    db: AsyncSession, *, visit: DealStageProgress, target: DealStageComment, author: User, text: str
+    db: AsyncSession, *, visit: DealStageProgress, target: DealStageComment, reply: DealStageComment, author: User
 ) -> None:
     """Tell the author of the quoted message about the reply; nobody is notified about their own replies."""
     recipient = target.author
@@ -127,6 +127,7 @@ async def _notify_reply(
     author_name = " ".join(filter(None, [author.first_name, author.last_name]))
     what = "ваш коментар" if target.is_comment else "ваше повідомлення"
     where = f"Обʼєкт №{visit.deal.id} «{visit.deal.client_name}» · Етап {visit.stage.display_code}: {visit.stage.name}"
+    text = reply.comment_text
     preview = text[:NOTIFICATION_PREVIEW_LENGTH] + ("…" if len(text) > NOTIFICATION_PREVIEW_LENGTH else "")
 
     await notify(
@@ -138,4 +139,5 @@ async def _notify_reply(
         push_text=f"↩ {author_name} відповідає на {what}\n{where}\n\n{preview}",
         deal_id=visit.deal.id,
         progress_id=visit.id,
+        message_id=reply.id,
     )

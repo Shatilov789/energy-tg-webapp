@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
@@ -20,6 +20,9 @@ function pickIndex(deal, activeBefore) {
 export default function DealPage() {
   const { dealId } = useParams();
   const navigate = useNavigate();
+  // A notification opens a given stage visit and message: /deals/:id?stage=<progress id>&message=<id>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [focus, setFocus] = useState(null); // { progressId, messageId } taken from the link once
   const [deal, setDeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [viewIndex, setViewIndex] = useState(0);
@@ -37,7 +40,14 @@ export default function DealPage() {
   // Who is looking: the chat puts this person's messages on the right.
   const [me, setMe] = useState(null);
 
-  useEffect(() => { loadData(); }, [dealId]);
+  useEffect(() => {
+    const progressId = Number(searchParams.get('stage')) || null;
+    const messageId = Number(searchParams.get('message')) || null;
+    setFocus(progressId ? { progressId, messageId } : null);
+    // Drop the parameters, so a reload or "back" opens the object as usual.
+    if (progressId) setSearchParams({}, { replace: true });
+    loadData(undefined, undefined, progressId);
+  }, [dealId]);
   useEffect(() => { api.getMe().then(setMe).catch(() => setMe(null)); }, []);
   // The bell in the header shows a dot while there are unread notifications.
   const [unreadCount, setUnreadCount] = useState(0);
@@ -48,10 +58,12 @@ export default function DealPage() {
 
   // Loads the deal and opens the stage in work (see pickIndex). The draft survives only if that
   // stage is the one the draft was typed for (keepDraftFor = its progress id).
-  async function loadData(keepDraftFor, activeBefore) {
+  // `openProgressId` opens that visit instead (a link from a notification), if the deal has it.
+  async function loadData(keepDraftFor, activeBefore, openProgressId) {
     try {
       const dealData = await api.getDeal(dealId);
-      const index = pickIndex(dealData, activeBefore);
+      const linked = openProgressId ? dealData.history.findIndex(v => v.id === openProgressId) : -1;
+      const index = linked >= 0 ? linked : pickIndex(dealData, activeBefore);
       const opened = dealData.history[index];
       setDeal(dealData);
       setViewIndex(index);
@@ -214,7 +226,9 @@ export default function DealPage() {
               progressId={visit.id}
               currentUserId={me?.id}
               initialCount={visit.comments?.length ?? 0}
-              defaultOpen={isActive && isDealActive}
+              defaultOpen={(isActive && isDealActive) || focus?.progressId === visit.id}
+              focusMessageId={focus?.progressId === visit.id ? focus.messageId : null}
+              onFocused={() => setFocus(null)}
             />
           </div>
         )}
