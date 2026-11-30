@@ -23,7 +23,7 @@ const TYPE_CONFIG = {
     unreadCls: 'ni-unread-error',
     dotColor: 'var(--err)',
   },
-  step_comment: {
+  stage_reply: {
     icon: IconMessageCircle,
     bgColor: 'rgba(59,139,235,.12)',
     color: 'var(--acc2)',

@@ -72,7 +72,7 @@ async def test_mark_read(client: AsyncClient, worker_user: User, db: AsyncSessio
     """PATCH /notifications/{id}/read marks one notification read and lowers the counter by 1."""
     notif = Notification(
         user_id=worker_user.id,
-        type=NotificationType.STEP_COMMENT,
+        type=NotificationType.STAGE_REPLY,
         title="Comment",
         message="Admin left a note",
     )
@@ -149,7 +149,7 @@ async def test_notification_points_at_process_object(client: AsyncClient, worker
     db.add(
         Notification(
             user_id=worker_user.id,
-            type=NotificationType.STEP_COMMENT,
+            type=NotificationType.STAGE_REPLY,
             title="Нове повідомлення",
             message="msg",
             deal_id=deal.id,

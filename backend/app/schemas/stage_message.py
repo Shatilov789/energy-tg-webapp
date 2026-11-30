@@ -15,6 +15,8 @@ class StageMessageCreate(BaseModel):
     text: MessageText
     # A stage comment: written in its own field, highlighted in the chat.
     is_comment: bool = False
+    # The message this one answers; it must be in the same stage visit.
+    reply_to_id: int | None = None
 
 
 class MessageAuthor(BaseModel):

@@ -20,6 +20,7 @@ from backend.app.services import stage_messages
 router = APIRouter(prefix="/deals/{deal_id}/stages/{progress_id}/messages", tags=["stage messages"])
 
 _NOT_FOUND = "Етап обʼєкта не знайдено"
+_REPLY_TARGET_NOT_FOUND = "Повідомлення, на яке ви відповідаєте, не знайдено в цьому етапі"
 
 
 @router.get("", response_model=list[StageMessageResponse], responses=RESPONSES_CRUD)
@@ -46,7 +47,7 @@ async def create_stage_message(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Post a message under a stage visit, current or completed."""
+    """Post a message under a stage visit, current or completed; a reply notifies the quoted author."""
     try:
         message = await stage_messages.add_message(
             db,
@@ -55,9 +56,12 @@ async def create_stage_message(
             author=current_user,
             text=data.text,
             is_comment=data.is_comment,
+            reply_to_id=data.reply_to_id,
         )
     except stage_messages.StageVisitNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_FOUND) from exc
+    except stage_messages.ReplyTargetNotFound as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _REPLY_TARGET_NOT_FOUND) from exc
     return _to_response(message)
 
 
