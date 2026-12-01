@@ -1,19 +1,20 @@
 """Deal endpoints: HTTP layer over the workflow engine in backend.app.processes.engine."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.app.core.security import get_current_user
 from backend.app.db.session import get_db
-from backend.app.models.deal import Deal, DealStageProgress, DealStatus, Stage, StageStatus
+from backend.app.models.deal import Deal, DealCriticality, DealStageProgress, DealStatus, Stage, StageStatus
 from backend.app.models.user import User
 from backend.app.processes import engine
 from backend.app.processes.registry import PROCESSES
 from backend.app.schemas.deal import (
     DealAdvance,
     DealCreate,
+    DealCriticalityUpdate,
     DealDetailResponse,
     DealListItemResponse,
     DealLogEvent,
@@ -24,6 +25,13 @@ from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD
 from backend.app.services.deal_log import build_deal_log
 
 router = APIRouter(prefix="/deals", tags=["deals"])
+
+# Sort key for the list: critical objects first.
+_CRITICALITY_RANK = case(
+    {DealCriticality.CRITICAL.value: 0, DealCriticality.HIGH.value: 1},
+    value=Deal.criticality,
+    else_=2,
+)
 
 
 def _to_http_error(exc: engine.WorkflowError) -> HTTPException:
@@ -69,8 +77,12 @@ async def list_deals(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all deals, newest first."""
-    result = await db.execute(select(Deal).options(selectinload(Deal.current_stage)).order_by(Deal.created_at.desc()))
+    """List all deals: critical first, then high, then normal; newest first within a level."""
+    result = await db.execute(
+        select(Deal)
+        .options(selectinload(Deal.current_stage))
+        .order_by(_CRITICALITY_RANK, Deal.created_at.desc(), Deal.id.desc())
+    )
     return [_to_list_item(deal) for deal in result.scalars().all()]
 
 
@@ -118,7 +130,23 @@ async def create_deal(
             client_email=data.client_email,
             object_address=data.object_address,
             lead_source=data.lead_source,
+            criticality=data.criticality,
         )
+    except engine.WorkflowError as exc:
+        raise _to_http_error(exc) from exc
+    return _to_detail(deal)
+
+
+@router.patch("/{deal_id}/criticality", response_model=DealDetailResponse, responses=RESPONSES_CRUD)
+async def set_deal_criticality(
+    deal_id: int,
+    data: DealCriticalityUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change how urgent an active object is; any active worker can, the change goes into the log."""
+    try:
+        deal = await engine.set_criticality(db, deal_id=deal_id, actor=current_user, criticality=data.criticality)
     except engine.WorkflowError as exc:
         raise _to_http_error(exc) from exc
     return _to_detail(deal)
@@ -188,6 +216,7 @@ def _to_list_item(deal: Deal) -> DealListItemResponse:
         lead_source=deal.lead_source,
         status=deal.status,
         closure_reason=deal.closure_reason,
+        criticality=deal.criticality,
         created_at=deal.created_at,
         current_stage_name=deal.current_stage.name if deal.current_stage else None,
         current_stage_code=deal.current_stage.display_code if deal.current_stage else None,

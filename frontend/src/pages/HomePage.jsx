@@ -5,6 +5,7 @@ import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { formatDate, daysSinceLabel } from '../utils/date';
 import { IconClipboardOff } from '@tabler/icons-react';
 import TabBar from '../components/TabBar';
+import CriticalityPill from '../components/CriticalityPill';
 import { DEAL_STATUS_LABELS, getProcessIcon, getProcessTone } from '../processes';
 
 // Last successful snapshot: returning to the page renders it at once,
@@ -49,9 +50,11 @@ export default function HomePage() {
   if (loading) return <div className="loading">{showLoadingText ? 'Завантаження...' : ''}</div>;
   if (error) return <div className="error">{error}</div>;
 
-  const sorted = [...deals].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  const active = sorted.filter(d => d.status === 'active');
-  const completed = sorted.filter(d => d.status !== 'active');
+  // The API sends critical objects first, then high, then normal; newest first within a level.
+  const active = deals.filter(d => d.status === 'active');
+  const completed = deals
+    .filter(d => d.status !== 'active')
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
   const isAdmin = user?.role === 'admin';
 
@@ -122,6 +125,9 @@ export default function HomePage() {
         <div className="obj-main">
           <div className="obj-top">
             <span className="obj-name">{deal.client_name}</span>
+            {!isComplete && deal.criticality && deal.criticality !== 'normal' && (
+              <CriticalityPill level={deal.criticality} />
+            )}
             <span className="obj-age">{daysSinceLabel(deal.created_at)}</span>
           </div>
           <div className="obj-meta">

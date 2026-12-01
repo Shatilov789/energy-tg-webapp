@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from backend.app.models.deal import DealStatus
+from backend.app.models.deal import DealCriticality, DealStatus
 
 
 class StageResponse(BaseModel):
@@ -29,6 +29,11 @@ class DealCreate(BaseModel):
     client_email: str | None = None
     object_address: str | None = None
     lead_source: str | None = None
+    criticality: DealCriticality = DealCriticality.NORMAL
+
+
+class DealCriticalityUpdate(BaseModel):
+    criticality: DealCriticality
 
 
 class DealResponse(BaseModel):
@@ -41,6 +46,7 @@ class DealResponse(BaseModel):
     lead_source: str | None
     status: DealStatus
     closure_reason: str | None
+    criticality: DealCriticality = DealCriticality.NORMAL
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -96,10 +102,13 @@ class DealAdvance(BaseModel):
 class DealLogEvent(BaseModel):
     """One line of the object log (GET /deals/{id}/log)."""
 
-    kind: Literal["created", "stage_done", "completed", "closed"]
+    kind: Literal["created", "stage_done", "criticality", "completed", "closed"]
     at: datetime
     user_name: str | None = None
     progress_id: int | None = None
     stage_code: str | None = None
     stage_name: str | None = None
     decision_label: str | None = None
+    # kind="criticality": the level before and after the change.
+    criticality_from: DealCriticality | None = None
+    criticality_to: DealCriticality | None = None

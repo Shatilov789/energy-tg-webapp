@@ -361,3 +361,77 @@ async def test_log_of_completed_deal_ends_once(client, worker_user, processes):
 async def test_log_of_missing_deal(client, worker_user):
     response = await client.get("/api/deals/999/log", headers=_auth(worker_user))
     assert response.status_code == 404
+
+
+async def _set_criticality(client: AsyncClient, user: User, deal_id: int, level: str):
+    return await client.patch(f"/api/deals/{deal_id}/criticality", json={"criticality": level}, headers=_auth(user))
+
+
+@pytest.mark.asyncio
+async def test_new_deal_is_normal_unless_chosen(client, worker_user, processes):
+    assert (await _create(client, worker_user))["criticality"] == "normal"
+
+    response = await client.post(
+        "/api/deals/",
+        json={"process_type": "Flow", "client_name": "Urgent", "client_phone": "1", "criticality": "critical"},
+        headers=_auth(worker_user),
+    )
+    assert response.status_code == 201
+    assert response.json()["criticality"] == "critical"
+
+
+@pytest.mark.asyncio
+async def test_any_worker_changes_criticality_and_it_is_logged(client, worker_user, admin_user, processes):
+    deal = await _create(client, admin_user)
+
+    response = await _set_criticality(client, worker_user, deal["id"], "critical")
+    assert response.status_code == 200, response.text
+    assert response.json()["criticality"] == "critical"
+
+    await _set_criticality(client, worker_user, deal["id"], "critical")  # the same level again: no new line
+    lines = [
+        (e["kind"], e["criticality_from"], e["criticality_to"], e["user_name"])
+        for e in await _log(client, admin_user, deal["id"])
+        if e["kind"] == "criticality"
+    ]
+    assert lines == [("criticality", "normal", "critical", "Test Worker")]
+
+
+@pytest.mark.asyncio
+async def test_level_chosen_at_creation_is_logged_after_creation(client, worker_user, processes):
+    response = await client.post(
+        "/api/deals/",
+        json={"process_type": "Flow", "client_name": "Urgent", "client_phone": "1", "criticality": "high"},
+        headers=_auth(worker_user),
+    )
+    log = await _log(client, worker_user, response.json()["id"])
+    assert [(e["kind"], e["criticality_to"]) for e in log] == [("created", None), ("criticality", "high")]
+
+
+@pytest.mark.asyncio
+async def test_unknown_criticality_is_rejected(client, worker_user, processes):
+    deal = await _create(client, worker_user)
+    response = await _set_criticality(client, worker_user, deal["id"], "urgent")
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_criticality_of_closed_deal_cannot_change(client, worker_user, processes):
+    deal = await _create(client, worker_user)
+    await _advance(client, worker_user, deal["id"])
+    await _advance(client, worker_user, deal["id"], decision=False)  # Gate -> Lost: closed
+
+    response = await _set_criticality(client, worker_user, deal["id"], "high")
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_list_puts_critical_first_then_high(client, worker_user, processes):
+    normal = await _create(client, worker_user)
+    critical = await _create(client, worker_user)
+    high = await _create(client, worker_user)
+    await _set_criticality(client, worker_user, critical["id"], "critical")
+    await _set_criticality(client, worker_user, high["id"], "high")
+
+    response = await client.get("/api/deals/", headers=_auth(worker_user))
+    assert [d["id"] for d in response.json()] == [critical["id"], high["id"], normal["id"]]

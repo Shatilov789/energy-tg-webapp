@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { IconChevronLeft, IconCircleCheck, IconGitBranch } from '@tabler/icons-react';
 import { PROCESSES } from '../processes';
+import { CRITICALITY_LEVELS } from '../criticality';
 
 export default function NewDealPage() {
   const navigate = useNavigate();
@@ -13,6 +14,7 @@ export default function NewDealPage() {
   const [creating, setCreating] = useState(false);
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [criticality, setCriticality] = useState('normal');
   const showLoadingText = useDelayedLoadingText(loading);
 
   useEffect(() => { loadData(processType); }, [processType]);
@@ -36,6 +38,7 @@ export default function NewDealPage() {
         process_type: processType,
         client_name: clientName.trim(),
         client_phone: clientPhone.trim(),
+        criticality,
       });
       navigate(`/deals/${deal.id}`);
     } catch (err) {
@@ -98,6 +101,22 @@ export default function NewDealPage() {
             value={clientPhone}
             onChange={e => setClientPhone(e.target.value)}
           />
+        </div>
+        <div className="fgrp">
+          <label className="flbl">Критичність</label>
+          <div className="seg seg--form" role="radiogroup" aria-label="Критичність">
+            {CRITICALITY_LEVELS.map(({ value, label }) => (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={criticality === value}
+                className={`seg-btn${criticality === value ? ' on' : ''}`}
+                onClick={() => setCriticality(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <button
           className="btn-p"

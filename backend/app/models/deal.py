@@ -19,6 +19,14 @@ class DealStatus(str, enum.Enum):
     COMPLETED = "completed"
 
 
+class DealCriticality(str, enum.Enum):
+    """How urgent an object is: critical ones go to the top of the list."""
+
+    NORMAL = "normal"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
 class StageStatus(str, enum.Enum):
     PENDING = "pending"
     IN_PROGRESS = "in_progress"
@@ -67,6 +75,8 @@ class Deal(Base):
     current_stage_id: Mapped[int | None] = mapped_column(ForeignKey("stages.id"), index=True)
     status: Mapped[DealStatus] = mapped_column(Enum(DealStatus), default=DealStatus.ACTIVE)
     closure_reason: Mapped[str | None] = mapped_column(String(255))
+    # Stored as the enum value ("normal" / "high" / "critical"); validated by the API schema.
+    criticality: Mapped[str] = mapped_column(String(20), default=DealCriticality.NORMAL.value, server_default="normal")
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

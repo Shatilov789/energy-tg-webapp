@@ -5,6 +5,7 @@ import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import StageChat from '../components/deal/StageChat';
 import DealLog from '../components/deal/DealLog';
+import CriticalityPicker from '../components/deal/CriticalityPicker';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
 import { daysSinceLabel } from '../utils/date';
 import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconBell } from '@tabler/icons-react';
@@ -159,6 +160,7 @@ export default function DealPage() {
         <div className="deal-hdr-main">
           <div className="deal-hdr-title">{deal.client_name}</div>
           <div className="deal-hdr-sub">{dealSub}</div>
+          <CriticalityPicker deal={deal} onChanged={updated => setDeal(prev => ({ ...prev, criticality: updated.criticality }))} />
         </div>
         <button className="deal-hdr-btn" onClick={() => navigate('/notifications')} aria-label="Сповіщення">
           <IconBell size={20} />
@@ -187,7 +189,7 @@ export default function DealPage() {
 
       {tab === 'log' ? (
         <div className="sc deal-sc">
-          <DealLog dealId={deal.id} onOpenStage={openStageFromLog} />
+          <DealLog dealId={deal.id} criticality={deal.criticality} onOpenStage={openStageFromLog} />
         </div>
       ) : (
         <div className="sc deal-sc">

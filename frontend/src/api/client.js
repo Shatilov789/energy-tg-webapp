@@ -71,6 +71,8 @@ export const api = {
   getDeal: (id) => request(`/deals/${id}`),
   getDealLog: (id) => request(`/deals/${id}/log`),
   createDeal: (data) => request('/deals/', { method: 'POST', body: JSON.stringify(data) }),
+  setDealCriticality: (id, criticality) =>
+    request(`/deals/${id}/criticality`, { method: 'PATCH', body: JSON.stringify({ criticality }) }),
   advanceDeal: (id, data) => request(`/deals/${id}/advance`, { method: 'POST', body: JSON.stringify(data) }),
 
   // Stage messages

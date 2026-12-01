@@ -27,16 +27,17 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
 - `backend/app/processes/<name>.py` — one file per process (`ses`, `askoe`, `standard`, `nonstandard`, `ip`, `commerce`)
 - `backend/app/processes/registry.py` — all known processes
 - `backend/app/processes/catalog.py` — syncs the stage catalog into the DB at startup
-- `backend/app/processes/engine.py` — starts objects and advances stages (row lock against double taps)
+- `backend/app/processes/engine.py` — starts objects, advances stages (row lock against double taps), changes criticality
 - `backend/app/models/deal.py` — `Deal`, `Stage`, `DealStageProgress` (one visit to a stage), `DealStageComment`
 - `backend/app/schemas/deal.py`
 - `backend/app/api/endpoints/deals.py` — `/api/deals/…`
-- `backend/app/services/deal_log.py` — object log `GET /api/deals/{id}/log`: creation, stages done (who, decision), the end
+- `backend/app/services/deal_log.py` — object log `GET /api/deals/{id}/log`: creation, criticality changes, stages done (who, decision), the end
 - `frontend/src/pages/HomePage.jsx` — object list
 - `frontend/src/pages/NewDealPage.jsx` — create an object
 - `frontend/src/pages/DealPage.jsx` — an object: tabs «Етапи» (stages, «Далі», «Так/Ні») and «Лог»
 - `frontend/src/components/deal/DealLog.jsx` — the «Лог» tab
 - `frontend/src/processes.js` — process labels and icons
+- Criticality (normal / high / critical, critical first in the list): `PATCH /api/deals/{id}/criticality`; `frontend/src/criticality.js`, `components/CriticalityPill.jsx`, `components/deal/CriticalityPicker.jsx`
 - `backend/tests/test_deals.py`, `backend/tests/test_processes.py`
 
 ---
@@ -76,7 +77,7 @@ A notification points at an object (`deal_id`) and optionally a stage visit (`pr
 
 ## 6. Styles
 
-- `frontend/src/styles/global.css` — one file, dark theme
+- `frontend/src/styles/global.css` — one file, style «Світлий» (DESIGN.md)
 
 ---
 

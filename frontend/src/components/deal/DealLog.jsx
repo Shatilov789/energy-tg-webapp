@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  IconAlertTriangle,
   IconCheck,
   IconCircleX,
   IconFlag,
@@ -9,12 +10,14 @@ import {
 } from '@tabler/icons-react';
 import { api } from '../../api/client';
 import { useDelayedLoadingText } from '../../hooks/useDelayedLoadingText';
+import { criticalityLabel } from '../../criticality';
 
 // The look of each event kind: DESIGN.md, «Лог обʼєкта».
 const KIND_ICON = {
   created: { icon: IconPlus, tone: 'muted' },
   stage_done: { icon: IconCheck, tone: 'done' },
   decision: { icon: IconGitBranch, tone: 'done' },
+  criticality: { icon: IconAlertTriangle, tone: 'crit' },
   completed: { icon: IconFlag, tone: 'finish' },
   closed: { icon: IconCircleX, tone: 'closed' },
 };
@@ -30,6 +33,8 @@ function eventText(e) {
       return e.decision_label
         ? `${stageTitle(e)} — рішення: ${e.decision_label}`
         : `${stageTitle(e)} — виконано`;
+    case 'criticality':
+      return `Критичність: ${criticalityLabel(e.criticality_from)} → ${criticalityLabel(e.criticality_to)}`;
     case 'completed': return 'Обʼєкт завершено';
     case 'closed': return e.stage_name ? `Обʼєкт закрито: ${e.stage_name}` : 'Обʼєкт закрито';
     default: return '';
@@ -47,14 +52,15 @@ function formatMoment(iso) {
 }
 
 /** The object log: key events oldest first; a stage event opens that stage. Read only. */
-export default function DealLog({ dealId, onOpenStage }) {
+// criticality: the object's current level; a change reloads the log so the new line shows up.
+export default function DealLog({ dealId, criticality, onOpenStage }) {
   const [events, setEvents] = useState(null);
   const [failed, setFailed] = useState(false);
   const showLoadingText = useDelayedLoadingText(events === null && !failed);
 
   useEffect(() => {
     api.getDealLog(dealId).then(setEvents).catch(() => setFailed(true));
-  }, [dealId]);
+  }, [dealId, criticality]);
 
   if (failed) return <div className="empty-state">Не вдалося завантажити лог</div>;
   if (events === null) return <div className="loading">{showLoadingText ? 'Завантаження...' : ''}</div>;

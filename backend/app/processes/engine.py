@@ -11,7 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.app.models.audit import AuditAction
-from backend.app.models.deal import Deal, DealStageComment, DealStageProgress, DealStatus, Stage, StageStatus
+from backend.app.models.deal import (
+    Deal,
+    DealCriticality,
+    DealStageComment,
+    DealStageProgress,
+    DealStatus,
+    Stage,
+    StageStatus,
+)
 from backend.app.models.user import User
 from backend.app.processes.definition import DecisionRequired, ProcessDefinition
 from backend.app.processes.registry import PROCESSES
@@ -104,6 +112,7 @@ async def start_deal(
     client_email: str | None = None,
     object_address: str | None = None,
     lead_source: str | None = None,
+    criticality: DealCriticality = DealCriticality.NORMAL,
 ) -> Deal:
     """Register a new deal, in progress at the first stage of its process."""
     process = get_process(process_type)
@@ -121,6 +130,7 @@ async def start_deal(
         client_email=client_email,
         object_address=object_address,
         lead_source=lead_source,
+        criticality=criticality.value,
         created_by_id=actor.id,
         current_stage_id=first_stage.id,
     )
@@ -147,7 +157,34 @@ async def start_deal(
         deal_id=deal.id,
         details={"client_name": client_name},
     )
+    if criticality != DealCriticality.NORMAL:
+        # Chosen at creation: logged as a change from "normal", so the object log shows who set it.
+        await _log_criticality_change(db, actor, deal, DealCriticality.NORMAL.value, criticality.value)
     return await load_deal(db, deal.id)
+
+
+async def set_criticality(db: AsyncSession, *, deal_id: int, actor: User, criticality: DealCriticality) -> Deal:
+    """Change how urgent an active deal is; the change goes into the object log."""
+    deal = await load_deal(db, deal_id, for_update=True)
+    if deal.status != DealStatus.ACTIVE:
+        raise DealNotActive(deal_id)
+    previous = deal.criticality
+    if previous != criticality.value:
+        deal.criticality = criticality.value
+        await _log_criticality_change(db, actor, deal, previous, criticality.value)
+    return deal
+
+
+async def _log_criticality_change(db: AsyncSession, actor: User, deal: Deal, previous: str, new: str) -> None:
+    await log_action(
+        db,
+        user_id=actor.id,
+        action=AuditAction.CRITICALITY_CHANGE,
+        entity_type="deal",
+        entity_id=deal.id,
+        deal_id=deal.id,
+        details={"from": previous, "to": new},
+    )
 
 
 async def advance_deal(
