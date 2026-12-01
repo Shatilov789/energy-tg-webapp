@@ -51,12 +51,14 @@ let notificationsCache = null;
 let notifUserCache = null;
 
 /** Where a notification leads: its object, opened on its stage and message when it has them.
+ * `n` marks the notification as read once the object opens (DealPage).
  * The Telegram push button builds the same link (backend notification_path). */
 function notificationLink(n) {
   if (!n.deal_id) return '/';
   const params = new URLSearchParams();
   if (n.progress_id) params.set('stage', n.progress_id);
   if (n.progress_id && n.message_id) params.set('message', n.message_id);
+  params.set('n', n.id);
   const query = params.toString();
   return `/deals/${n.deal_id}${query ? `?${query}` : ''}`;
 }
@@ -66,6 +68,7 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState(notificationsCache ?? []);
   const [user, setUser] = useState(notifUserCache ?? null);
   const [loading, setLoading] = useState(!notificationsCache);
+  const [tab, setTab] = useState('active'); // 'active' (unread) | 'read'
   const showLoadingText = useDelayedLoadingText(loading);
   const isAdmin = user?.role === 'admin';
 
@@ -85,18 +88,33 @@ export default function NotificationsPage() {
     }
   }
 
+  // Moves notifications to «Прочитані» here and in the cache the page opens with next time.
+  function setRead(isMarked) {
+    setNotifications(prev => {
+      const next = prev.map(n => isMarked(n) ? { ...n, is_read: true } : n);
+      notificationsCache = next;
+      return next;
+    });
+  }
+
   async function markAllRead() {
     try {
       await api.markAllRead();
-      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+      setRead(() => true);
     } catch {}
   }
 
   async function markRead(id) {
     try {
       await api.markRead(id);
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+      setRead(n => n.id === id);
     } catch {}
+  }
+
+  // The object marks it as read on the server (the `n` in the link); the list follows at once.
+  function open(n) {
+    setRead(item => item.id === n.id);
+    navigate(notificationLink(n));
   }
 
   function formatTime(dateStr) {
@@ -119,7 +137,10 @@ export default function NotificationsPage() {
 
   if (loading) return <div className="loading">{showLoadingText ? 'Завантаження...' : ''}</div>;
 
-  const unread = notifications.filter(n => !n.is_read).length;
+  const activeList = notifications.filter(n => !n.is_read);
+  const readList = notifications.filter(n => n.is_read);
+  const unread = activeList.length;
+  const shown = tab === 'active' ? activeList : readList;
 
   return (
     <div className="page">
@@ -137,14 +158,33 @@ export default function NotificationsPage() {
         )}
       </div>
 
+      <div className="seg" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'active'}
+          className={`seg-btn${tab === 'active' ? ' on' : ''}`}
+          onClick={() => setTab('active')}
+        >
+          Активні <span className="seg-count">{activeList.length}</span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'read'}
+          className={`seg-btn${tab === 'read' ? ' on' : ''}`}
+          onClick={() => setTab('read')}
+        >
+          Прочитані <span className="seg-count">{readList.length}</span>
+        </button>
+      </div>
+
       <div className="sc">
-        {notifications.length === 0 ? (
+        {shown.length === 0 ? (
           <div className="empty-state">
             <IconBellOff size={40} />
-            Сповіщень поки немає
+            {tab === 'active' ? 'Нових сповіщень немає' : 'Прочитаних сповіщень поки немає'}
           </div>
         ) : (
-          notifications.map(n => {
+          shown.map(n => {
             const cfg = TYPE_CONFIG[n.type] || DEFAULT_TYPE;
             const IconComp = cfg.icon;
             return (
@@ -169,10 +209,7 @@ export default function NotificationsPage() {
                         <button
                           className="ni-action"
                           style={{ background: cfg.actionColor }}
-                          onClick={e => {
-                            e.stopPropagation();
-                            navigate(notificationLink(n));
-                          }}
+                          onClick={() => open(n)}
                         >
                           {cfg.actionLabel}
                         </button>

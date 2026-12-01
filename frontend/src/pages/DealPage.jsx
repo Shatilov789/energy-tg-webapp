@@ -39,21 +39,25 @@ export default function DealPage() {
 
   // Who is looking: the chat puts this person's messages on the right.
   const [me, setMe] = useState(null);
+  // The bell in the header shows a dot while there are unread notifications.
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     const progressId = Number(searchParams.get('stage')) || null;
     const messageId = Number(searchParams.get('message')) || null;
+    // n = the notification that led here (bell or Telegram push): opening it marks it as read.
+    const notificationId = Number(searchParams.get('n')) || null;
     setFocus(progressId ? { progressId, messageId } : null);
+    // Count after marking, so the bell does not show the notification just opened.
+    const marked = notificationId ? api.markRead(notificationId).catch(() => {}) : Promise.resolve();
+    marked.then(() => api.getUnreadCount())
+      .then(r => setUnreadCount(r.count ?? 0))
+      .catch(() => setUnreadCount(0));
     // Drop the parameters, so a reload or "back" opens the object as usual.
-    if (progressId) setSearchParams({}, { replace: true });
+    if (progressId || notificationId) setSearchParams({}, { replace: true });
     loadData(undefined, undefined, progressId);
   }, [dealId]);
   useEffect(() => { api.getMe().then(setMe).catch(() => setMe(null)); }, []);
-  // The bell in the header shows a dot while there are unread notifications.
-  const [unreadCount, setUnreadCount] = useState(0);
-  useEffect(() => {
-    api.getUnreadCount().then(r => setUnreadCount(r.count ?? 0)).catch(() => setUnreadCount(0));
-  }, []);
   useEffect(() => () => clearTimeout(cooldownTimer.current), []);
 
   // Loads the deal and opens the stage in work (see pickIndex). The draft survives only if that

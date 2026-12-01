@@ -82,3 +82,6 @@ def test_notification_path_leads_to_the_stage_message():
     assert path(deal_id=2, progress_id=None, message_id=None) == "/deals/2"
     assert path(deal_id=2, progress_id=150, message_id=None) == "/deals/2?stage=150"
     assert path(deal_id=2, progress_id=150, message_id=34) == "/deals/2?stage=150&message=34"
+    assert path(deal_id=2, progress_id=150, message_id=34, notification_id=7) == "/deals/2?stage=150&message=34&n=7"
+    assert path(deal_id=2, progress_id=None, message_id=None, notification_id=7) == "/deals/2?n=7"
+    assert path(deal_id=None, progress_id=None, message_id=None, notification_id=7) == ""
