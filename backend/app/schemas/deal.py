@@ -1,6 +1,7 @@
 """Deal / Stage schemas."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -90,3 +91,15 @@ class DealAdvance(BaseModel):
     decision: bool | None = None
     comment: str | None = None
     progress_id: int | None = None
+
+
+class DealLogEvent(BaseModel):
+    """One line of the object log (GET /deals/{id}/log)."""
+
+    kind: Literal["created", "stage_done", "completed", "closed"]
+    at: datetime
+    user_name: str | None = None
+    progress_id: int | None = None
+    stage_code: str | None = None
+    stage_name: str | None = None
+    decision_label: str | None = None

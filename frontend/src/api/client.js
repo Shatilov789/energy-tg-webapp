@@ -69,6 +69,7 @@ export const api = {
   getStages: (processType = 'СЕС') => request(`/deals/stages?process_type=${encodeURIComponent(processType)}`),
   getDeals: () => request('/deals/'),
   getDeal: (id) => request(`/deals/${id}`),
+  getDealLog: (id) => request(`/deals/${id}/log`),
   createDeal: (data) => request('/deals/', { method: 'POST', body: JSON.stringify(data) }),
   advanceDeal: (id, data) => request(`/deals/${id}/advance`, { method: 'POST', body: JSON.stringify(data) }),
 

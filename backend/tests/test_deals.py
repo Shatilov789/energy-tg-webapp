@@ -307,3 +307,57 @@ async def test_deal_on_removed_stage_gets_clear_conflict(client, worker_user, db
     response = await _advance(client, worker_user, deal["id"])
 
     assert response.status_code == 409
+
+
+async def _log(client: AsyncClient, user: User, deal_id: int) -> list[dict]:
+    response = await client.get(f"/api/deals/{deal_id}/log", headers=_auth(user))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _lines(log: list[dict]) -> list[tuple]:
+    return [(e["kind"], e["stage_name"], e["user_name"], e["decision_label"]) for e in log]
+
+
+@pytest.mark.asyncio
+async def test_log_shows_stages_who_and_decision_in_order(client, worker_user, admin_user, processes):
+    deal = await _create(client, worker_user)
+    await _advance(client, worker_user, deal["id"])  # Start done by the worker
+    await _advance(client, admin_user, deal["id"], decision=True)  # Gate: yes, by the admin
+
+    assert _lines(await _log(client, worker_user, deal["id"])) == [
+        ("created", None, "Test Worker", None),
+        ("stage_done", "Start", "Test Worker", None),
+        ("stage_done", "Gate", "Test Admin", "Так"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_log_ends_with_closing_not_the_terminal_stage(client, worker_user, processes):
+    deal = await _create(client, worker_user)
+    await _advance(client, worker_user, deal["id"])
+    await _advance(client, worker_user, deal["id"], decision=False)  # Gate -> Lost
+
+    log = await _log(client, worker_user, deal["id"])
+    assert _lines(log)[-2:] == [
+        ("stage_done", "Gate", "Test Worker", "Ні"),
+        ("closed", "Lost", None, None),
+    ]
+    assert all(e["stage_name"] != "Lost" for e in log if e["kind"] == "stage_done")
+
+
+@pytest.mark.asyncio
+async def test_log_of_completed_deal_ends_once(client, worker_user, processes):
+    deal = await _to_fan_out(client, worker_user)
+    for stage in deal["active_stages"]:
+        await _advance(client, worker_user, deal["id"], progress_id=stage["id"])
+
+    kinds = [e["kind"] for e in await _log(client, worker_user, deal["id"])]
+    assert kinds[-1] == "completed"
+    assert kinds.count("completed") == 1
+
+
+@pytest.mark.asyncio
+async def test_log_of_missing_deal(client, worker_user):
+    response = await client.get("/api/deals/999/log", headers=_auth(worker_user))
+    assert response.status_code == 404

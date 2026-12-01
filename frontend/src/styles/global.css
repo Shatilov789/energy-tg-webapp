@@ -1940,6 +1940,47 @@ textarea, input, button, select {
 }
 .deal-sc { padding: 4px 20px 16px; }
 
+/* Object log (DESIGN.md, «Лог обʼєкта») */
+.deal-log {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.deal-log-row + .deal-log-row { border-top: 1px solid var(--line-soft); }
+.deal-log-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-family: var(--font);
+  color: var(--tx);
+}
+button.deal-log-item { cursor: pointer; }
+.deal-log-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.deal-log-icon--muted { background: var(--bg); color: var(--mu); }
+.deal-log-icon--done { background: var(--acc-soft); color: var(--acc-ink); }
+.deal-log-icon--finish { background: var(--acc); color: var(--surface); }
+.deal-log-icon--closed { background: var(--status); color: var(--note-ink); }
+.deal-log-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.deal-log-text { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.deal-log-meta { font-size: 12px; font-weight: 600; color: var(--mu); }
+
 .stage-card {
   background: var(--surface);
   border: 1px solid var(--line);

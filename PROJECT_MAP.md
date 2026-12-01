@@ -31,9 +31,11 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
 - `backend/app/models/deal.py` — `Deal`, `Stage`, `DealStageProgress` (one visit to a stage), `DealStageComment`
 - `backend/app/schemas/deal.py`
 - `backend/app/api/endpoints/deals.py` — `/api/deals/…`
+- `backend/app/services/deal_log.py` — object log `GET /api/deals/{id}/log`: creation, stages done (who, decision), the end
 - `frontend/src/pages/HomePage.jsx` — object list
 - `frontend/src/pages/NewDealPage.jsx` — create an object
-- `frontend/src/pages/DealPage.jsx` — an object and its stages, «Далі», «Так/Ні»
+- `frontend/src/pages/DealPage.jsx` — an object: tabs «Етапи» (stages, «Далі», «Так/Ні») and «Лог»
+- `frontend/src/components/deal/DealLog.jsx` — the «Лог» tab
 - `frontend/src/processes.js` — process labels and icons
 - `backend/tests/test_deals.py`, `backend/tests/test_processes.py`
 

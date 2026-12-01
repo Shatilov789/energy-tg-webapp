@@ -16,10 +16,12 @@ from backend.app.schemas.deal import (
     DealCreate,
     DealDetailResponse,
     DealListItemResponse,
+    DealLogEvent,
     DealStageProgressResponse,
     StageResponse,
 )
 from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD
+from backend.app.services.deal_log import build_deal_log
 
 router = APIRouter(prefix="/deals", tags=["deals"])
 
@@ -83,6 +85,20 @@ async def get_deal(
         return _to_detail(await engine.load_deal(db, deal_id))
     except engine.WorkflowError as exc:
         raise _to_http_error(exc) from exc
+
+
+@router.get("/{deal_id}/log", response_model=list[DealLogEvent], responses=RESPONSES_CRUD)
+async def get_deal_log(
+    deal_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The object log: creation, stages done (who, decision), the end. Oldest first."""
+    try:
+        deal = await engine.load_deal(db, deal_id)
+    except engine.WorkflowError as exc:
+        raise _to_http_error(exc) from exc
+    return await build_deal_log(db, deal)
 
 
 @router.post("/", response_model=DealDetailResponse, status_code=status.HTTP_201_CREATED, responses=RESPONSES_AUTH)

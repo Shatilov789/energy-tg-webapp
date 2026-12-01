@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import StageChat from '../components/deal/StageChat';
+import DealLog from '../components/deal/DealLog';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
 import { daysSinceLabel } from '../utils/date';
 import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconBell } from '@tabler/icons-react';
@@ -41,6 +42,7 @@ export default function DealPage() {
   const [me, setMe] = useState(null);
   // The bell in the header shows a dot while there are unread notifications.
   const [unreadCount, setUnreadCount] = useState(0);
+  const [tab, setTab] = useState('stages'); // 'stages' | 'log'
 
   useEffect(() => {
     const progressId = Number(searchParams.get('stage')) || null;
@@ -48,6 +50,7 @@ export default function DealPage() {
     // n = the notification that led here (bell or Telegram push): opening it marks it as read.
     const notificationId = Number(searchParams.get('n')) || null;
     setFocus(progressId ? { progressId, messageId } : null);
+    setTab('stages');
     // Count after marking, so the bell does not show the notification just opened.
     const marked = notificationId ? api.markRead(notificationId).catch(() => {}) : Promise.resolve();
     marked.then(() => api.getUnreadCount())
@@ -97,6 +100,12 @@ export default function DealPage() {
     goTo(history.findIndex(v => v.id === progressId));
   }
 
+  // A stage event in the log opens that stage on «Етапи».
+  function openStageFromLog(progressId) {
+    setTab('stages');
+    openStage(progressId);
+  }
+
   function goTo(i) {
     if (i < 0 || i >= totalVisits) return;
     setViewIndex(i);
@@ -139,10 +148,10 @@ export default function DealPage() {
     ? `${processLabel} · в роботі ${daysSinceLabel(deal.created_at)}`
     : `${processLabel} · ${DEAL_STATUS_LABELS[deal.status]}`;
   const dealSub = [deal.client_phone, dealState].filter(Boolean).join(' · ');
-  const showAction = visit && isActive && isDealActive;
+  const showAction = tab === 'stages' && visit && isActive && isDealActive;
 
   return (
-    <div className="page" {...bindSwipe(goPrev, goNext)}>
+    <div className="page" {...(tab === 'stages' ? bindSwipe(goPrev, goNext) : {})}>
       <header className="deal-hdr">
         <button className="btn-bk" onClick={() => navigate('/')} aria-label="Назад">
           <IconChevronLeft size={20} />
@@ -157,86 +166,111 @@ export default function DealPage() {
         </button>
       </header>
 
-      <div className="sc deal-sc">
-        {totalVisits === 0 && <div className="empty-state">Етапів поки немає</div>}
-
-        {visit && (activeStages.length > 1 || (!isActive && activeStages.length > 0)) && (
-          <div className="stage-banner">
-            {isActive ? (
-              <div className="stage-banner-title">У роботі паралельно:</div>
-            ) : (
-              <div className="stage-banner-title">
-                Обʼєкт ще не завершено: у роботі {activeStages.length > 1 ? 'етапи' : 'етап'}:
-              </div>
-            )}
-            <div className="stage-banner-list">
-              {activeStages.map(s => (
-                <button
-                  key={s.id}
-                  className={`stage-chip${s.id === visit.id ? ' stage-chip--current' : ''}`}
-                  onClick={() => openStage(s.id)}
-                  disabled={s.id === visit.id}
-                >
-                  {s.stage_code}: {s.stage_name}
-                </button>
-              ))}
-            </div>
-            {!isActive && activeStages.length === 1 && (
-              <button className="btn-s stage-banner-go" onClick={() => openStage(activeStages[0].id)}>
-                Перейти до етапу
-              </button>
-            )}
-          </div>
-        )}
-
-        {visit && (
-          <div
-            key={visit.id}
-            className={`qcard${visit.id === highlightId ? ' qcard--new' : ''}`}
-            onAnimationEnd={() => setHighlightId(null)}
-          >
-            <section className="stage-card">
-              <div className="stage-card-top">
-                <span className={`stage-pill stage-pill--${visit.status}`}>
-                  <span className="stage-pill-dot" />
-                  Етап {visit.stage_code} · {STAGE_STATUS_LABELS[visit.status]?.toLowerCase()}
-                </span>
-                {visit.role_owner && <span className="stage-role">Відповідальний: {visit.role_owner}</span>}
-              </div>
-              <h1 className="stage-title">
-                {visit.is_decision && <IconGitBranch size={18} className="stage-title-icon" />}
-                {visit.stage_name}
-              </h1>
-              {visit.decision !== null && (
-                <div className="stage-decision">
-                  Рішення: {visit.decision ? (visit.yes_label || 'Так') : (visit.no_label || 'Ні')}
-                </div>
-              )}
-              {totalVisits > 1 && (
-                <div className="stage-nav">
-                  <button className="stage-nav-btn" onClick={goPrev} disabled={viewIndex <= 0} aria-label="Попередній етап">
-                    <IconChevronLeft size={18} />
-                  </button>
-                  <span className="stage-nav-counter">Запис {viewIndex + 1} з {totalVisits}</span>
-                  <button className="stage-nav-btn" onClick={goNext} disabled={viewIndex >= totalVisits - 1} aria-label="Наступний етап">
-                    <IconChevronRight size={18} />
-                  </button>
-                </div>
-              )}
-            </section>
-
-            <StageChat
-              dealId={deal.id}
-              progressId={visit.id}
-              currentUserId={me?.id}
-              initialCount={visit.comments?.length ?? 0}
-              defaultOpen={(isActive && isDealActive) || focus?.progressId === visit.id}
-              focusMessageId={focus?.progressId === visit.id ? focus.messageId : null}
-              onFocused={() => setFocus(null)}
-            />
-          </div>
-        )}
+      <div className="seg" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'stages'}
+          className={`seg-btn${tab === 'stages' ? ' on' : ''}`}
+          onClick={() => setTab('stages')}
+        >
+          Етапи
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'log'}
+          className={`seg-btn${tab === 'log' ? ' on' : ''}`}
+          onClick={() => setTab('log')}
+        >
+          Лог
+        </button>
       </div>
+
+      {tab === 'log' ? (
+        <div className="sc deal-sc">
+          <DealLog dealId={deal.id} onOpenStage={openStageFromLog} />
+        </div>
+      ) : (
+        <div className="sc deal-sc">
+          {totalVisits === 0 && <div className="empty-state">Етапів поки немає</div>}
+
+          {visit && (activeStages.length > 1 || (!isActive && activeStages.length > 0)) && (
+            <div className="stage-banner">
+              {isActive ? (
+                <div className="stage-banner-title">У роботі паралельно:</div>
+              ) : (
+                <div className="stage-banner-title">
+                  Обʼєкт ще не завершено: у роботі {activeStages.length > 1 ? 'етапи' : 'етап'}:
+                </div>
+              )}
+              <div className="stage-banner-list">
+                {activeStages.map(s => (
+                  <button
+                    key={s.id}
+                    className={`stage-chip${s.id === visit.id ? ' stage-chip--current' : ''}`}
+                    onClick={() => openStage(s.id)}
+                    disabled={s.id === visit.id}
+                  >
+                    {s.stage_code}: {s.stage_name}
+                  </button>
+                ))}
+              </div>
+              {!isActive && activeStages.length === 1 && (
+                <button className="btn-s stage-banner-go" onClick={() => openStage(activeStages[0].id)}>
+                  Перейти до етапу
+                </button>
+              )}
+            </div>
+          )}
+
+          {visit && (
+            <div
+              key={visit.id}
+              className={`qcard${visit.id === highlightId ? ' qcard--new' : ''}`}
+              onAnimationEnd={() => setHighlightId(null)}
+            >
+              <section className="stage-card">
+                <div className="stage-card-top">
+                  <span className={`stage-pill stage-pill--${visit.status}`}>
+                    <span className="stage-pill-dot" />
+                    Етап {visit.stage_code} · {STAGE_STATUS_LABELS[visit.status]?.toLowerCase()}
+                  </span>
+                  {visit.role_owner && <span className="stage-role">Відповідальний: {visit.role_owner}</span>}
+                </div>
+                <h1 className="stage-title">
+                  {visit.is_decision && <IconGitBranch size={18} className="stage-title-icon" />}
+                  {visit.stage_name}
+                </h1>
+                {visit.decision !== null && (
+                  <div className="stage-decision">
+                    Рішення: {visit.decision ? (visit.yes_label || 'Так') : (visit.no_label || 'Ні')}
+                  </div>
+                )}
+                {totalVisits > 1 && (
+                  <div className="stage-nav">
+                    <button className="stage-nav-btn" onClick={goPrev} disabled={viewIndex <= 0} aria-label="Попередній етап">
+                      <IconChevronLeft size={18} />
+                    </button>
+                    <span className="stage-nav-counter">Запис {viewIndex + 1} з {totalVisits}</span>
+                    <button className="stage-nav-btn" onClick={goNext} disabled={viewIndex >= totalVisits - 1} aria-label="Наступний етап">
+                      <IconChevronRight size={18} />
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              <StageChat
+                dealId={deal.id}
+                progressId={visit.id}
+                currentUserId={me?.id}
+                initialCount={visit.comments?.length ?? 0}
+                defaultOpen={(isActive && isDealActive) || focus?.progressId === visit.id}
+                focusMessageId={focus?.progressId === visit.id ? focus.messageId : null}
+                onFocused={() => setFocus(null)}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {showAction && (
         <div className="deal-actions">
