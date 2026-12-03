@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   IconAlertTriangle,
+  IconCalendar,
   IconCheck,
   IconCircleX,
   IconFlag,
@@ -11,6 +12,7 @@ import {
 import { api } from '../../api/client';
 import { useDelayedLoadingText } from '../../hooks/useDelayedLoadingText';
 import { criticalityLabel } from '../../criticality';
+import { formatDue } from '../../deadline';
 
 // The look of each event kind: DESIGN.md, «Лог обʼєкта».
 const KIND_ICON = {
@@ -18,6 +20,7 @@ const KIND_ICON = {
   stage_done: { icon: IconCheck, tone: 'done' },
   decision: { icon: IconGitBranch, tone: 'done' },
   criticality: { icon: IconAlertTriangle, tone: 'crit' },
+  deadline: { icon: IconCalendar, tone: 'muted' },
   completed: { icon: IconFlag, tone: 'finish' },
   closed: { icon: IconCircleX, tone: 'closed' },
 };
@@ -35,6 +38,10 @@ function eventText(e) {
         : `${stageTitle(e)} — виконано`;
     case 'criticality':
       return `Критичність: ${criticalityLabel(e.criticality_from)} → ${criticalityLabel(e.criticality_to)}`;
+    case 'deadline':
+      return e.deadline_from
+        ? `Термін: ${formatDue(e.deadline_from)} → ${formatDue(e.deadline_to)}`
+        : `Термін: до ${formatDue(e.deadline_to)}`;
     case 'completed': return 'Обʼєкт завершено';
     case 'closed': return e.stage_name ? `Обʼєкт закрито: ${e.stage_name}` : 'Обʼєкт закрито';
     default: return '';
@@ -52,15 +59,15 @@ function formatMoment(iso) {
 }
 
 /** The object log: key events oldest first; a stage event opens that stage. Read only. */
-// criticality: the object's current level; a change reloads the log so the new line shows up.
-export default function DealLog({ dealId, criticality, onOpenStage }) {
+// criticality, dueDate: the object's current values; a change reloads the log so the new line shows up.
+export default function DealLog({ dealId, criticality, dueDate, onOpenStage }) {
   const [events, setEvents] = useState(null);
   const [failed, setFailed] = useState(false);
   const showLoadingText = useDelayedLoadingText(events === null && !failed);
 
   useEffect(() => {
     api.getDealLog(dealId).then(setEvents).catch(() => setFailed(true));
-  }, [dealId, criticality]);
+  }, [dealId, criticality, dueDate]);
 
   if (failed) return <div className="empty-state">Не вдалося завантажити лог</div>;
   if (events === null) return <div className="loading">{showLoadingText ? 'Завантаження...' : ''}</div>;

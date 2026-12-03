@@ -5,6 +5,8 @@ import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { IconChevronLeft, IconCircleCheck, IconGitBranch } from '@tabler/icons-react';
 import { PROCESSES } from '../processes';
 import { CRITICALITY_LEVELS } from '../criticality';
+import DeadlinePicker from '../components/DeadlinePicker';
+import { todayIso } from '../deadline';
 
 export default function NewDealPage() {
   const navigate = useNavigate();
@@ -15,6 +17,7 @@ export default function NewDealPage() {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [criticality, setCriticality] = useState('normal');
+  const [dueDate, setDueDate] = useState('');
   const showLoadingText = useDelayedLoadingText(loading);
 
   useEffect(() => { loadData(processType); }, [processType]);
@@ -30,8 +33,10 @@ export default function NewDealPage() {
     }
   }
 
+  const canCreate = clientName.trim() && clientPhone.trim() && dueDate && dueDate >= todayIso();
+
   async function handleCreate() {
-    if (!clientName.trim() || !clientPhone.trim()) return;
+    if (!canCreate) return;
     setCreating(true);
     try {
       const deal = await api.createDeal({
@@ -39,6 +44,7 @@ export default function NewDealPage() {
         client_name: clientName.trim(),
         client_phone: clientPhone.trim(),
         criticality,
+        due_date: dueDate,
       });
       navigate(`/deals/${deal.id}`);
     } catch (err) {
@@ -118,10 +124,14 @@ export default function NewDealPage() {
             ))}
           </div>
         </div>
+        <div className="fgrp">
+          <label className="flbl">Термін виконання *</label>
+          <DeadlinePicker value={dueDate} onChange={setDueDate} />
+        </div>
         <button
           className="btn-p"
           onClick={handleCreate}
-          disabled={creating || !clientName.trim() || !clientPhone.trim()}
+          disabled={creating || !canCreate}
           style={{ marginBottom: 24 }}
         >
           <IconCircleCheck size={18} />

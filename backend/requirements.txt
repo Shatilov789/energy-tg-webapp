@@ -24,6 +24,8 @@ python-telegram-bot==21.9
 # Utils
 python-dotenv==1.0.1
 python-dateutil==2.9.0
+# IANA time zones for zoneinfo (Windows and slim images have none)
+tzdata==2025.2
 
 # Dev & Testing
 pytest==8.3.4

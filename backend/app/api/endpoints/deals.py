@@ -1,11 +1,13 @@
 """Deal endpoints: HTTP layer over the workflow engine in backend.app.processes.engine."""
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.core.security import get_current_user
+from backend.app.core.security import get_current_user, require_admin
 from backend.app.db.session import get_db
 from backend.app.models.deal import Deal, DealCriticality, DealStageProgress, DealStatus, Stage, StageStatus
 from backend.app.models.user import User
@@ -15,6 +17,7 @@ from backend.app.schemas.deal import (
     DealAdvance,
     DealCreate,
     DealCriticalityUpdate,
+    DealDeadlineUpdate,
     DealDetailResponse,
     DealListItemResponse,
     DealLogEvent,
@@ -22,6 +25,7 @@ from backend.app.schemas.deal import (
     StageResponse,
 )
 from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD
+from backend.app.services import deadlines
 from backend.app.services.deal_log import build_deal_log
 
 router = APIRouter(prefix="/deals", tags=["deals"])
@@ -80,7 +84,7 @@ async def list_deals(
     """List all deals: critical first, then high, then normal; newest first within a level."""
     result = await db.execute(
         select(Deal)
-        .options(selectinload(Deal.current_stage))
+        .options(selectinload(Deal.current_stage), selectinload(Deal.deadlines))
         .order_by(_CRITICALITY_RANK, Deal.created_at.desc(), Deal.id.desc())
     )
     return [_to_list_item(deal) for deal in result.scalars().all()]
@@ -120,6 +124,7 @@ async def create_deal(
     db: AsyncSession = Depends(get_db),
 ):
     """Register a new deal at the first stage of its process."""
+    _check_due_date(data.due_date)
     try:
         deal = await engine.start_deal(
             db,
@@ -131,10 +136,32 @@ async def create_deal(
             object_address=data.object_address,
             lead_source=data.lead_source,
             criticality=data.criticality,
+            due_date=data.due_date,
         )
     except engine.WorkflowError as exc:
         raise _to_http_error(exc) from exc
     return _to_detail(deal)
+
+
+@router.patch("/{deal_id}/deadline", response_model=DealDetailResponse, responses=RESPONSES_CRUD)
+async def set_deal_deadline(
+    deal_id: int,
+    data: DealDeadlineUpdate,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Move an active object's deadline; only an admin can, the change goes into the log."""
+    _check_due_date(data.due_date)
+    try:
+        deal = await engine.set_deadline(db, deal_id=deal_id, actor=admin, due_date=data.due_date)
+    except engine.WorkflowError as exc:
+        raise _to_http_error(exc) from exc
+    return _to_detail(deal)
+
+
+def _check_due_date(due_date: date) -> None:
+    if due_date < deadlines.today():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Термін не може бути в минулому")
 
 
 @router.patch("/{deal_id}/criticality", response_model=DealDetailResponse, responses=RESPONSES_CRUD)
@@ -217,6 +244,7 @@ def _to_list_item(deal: Deal) -> DealListItemResponse:
         status=deal.status,
         closure_reason=deal.closure_reason,
         criticality=deal.criticality,
+        due_date=deal.object_deadline.due_date if deal.object_deadline else None,
         created_at=deal.created_at,
         current_stage_name=deal.current_stage.name if deal.current_stage else None,
         current_stage_code=deal.current_stage.display_code if deal.current_stage else None,

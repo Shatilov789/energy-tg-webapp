@@ -48,6 +48,9 @@ MIXED = ProcessDefinition(
     },
 )
 
+# Any deadline far enough ahead to stay out of reminders.
+FAR_FUTURE = "2099-01-01"
+
 
 @pytest_asyncio.fixture
 async def processes(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,7 +66,12 @@ def _auth(user: User) -> dict[str, str]:
 async def _create(client: AsyncClient, user: User, process_type: str = "Flow") -> dict:
     response = await client.post(
         "/api/deals/",
-        json={"process_type": process_type, "client_name": "Client", "client_phone": "+380000000000"},
+        json={
+            "process_type": process_type,
+            "client_name": "Client",
+            "client_phone": "+380000000000",
+            "due_date": FAR_FUTURE,
+        },
         headers=_auth(user),
     )
     assert response.status_code == 201, response.text
@@ -103,7 +111,7 @@ async def test_list_shows_progress_by_stage_position(client, worker_user, proces
 async def test_create_deal_unknown_process(client, worker_user):
     response = await client.post(
         "/api/deals/",
-        json={"process_type": "Nope", "client_name": "C", "client_phone": "1"},
+        json={"process_type": "Nope", "client_name": "C", "client_phone": "1", "due_date": FAR_FUTURE},
         headers=_auth(worker_user),
     )
     assert response.status_code == 400
@@ -114,7 +122,7 @@ async def test_create_deal_requires_seeded_catalog(client, worker_user, monkeypa
     monkeypatch.setitem(PROCESSES, FLOW.name, FLOW)
     response = await client.post(
         "/api/deals/",
-        json={"process_type": "Flow", "client_name": "C", "client_phone": "1"},
+        json={"process_type": "Flow", "client_name": "C", "client_phone": "1", "due_date": FAR_FUTURE},
         headers=_auth(worker_user),
     )
     assert response.status_code == 409
@@ -327,6 +335,7 @@ async def test_log_shows_stages_who_and_decision_in_order(client, worker_user, a
 
     assert _lines(await _log(client, worker_user, deal["id"])) == [
         ("created", None, "Test Worker", None),
+        ("deadline", None, "Test Worker", None),
         ("stage_done", "Start", "Test Worker", None),
         ("stage_done", "Gate", "Test Admin", "Так"),
     ]
@@ -373,7 +382,13 @@ async def test_new_deal_is_normal_unless_chosen(client, worker_user, processes):
 
     response = await client.post(
         "/api/deals/",
-        json={"process_type": "Flow", "client_name": "Urgent", "client_phone": "1", "criticality": "critical"},
+        json={
+            "process_type": "Flow",
+            "client_name": "Urgent",
+            "client_phone": "1",
+            "due_date": FAR_FUTURE,
+            "criticality": "critical",
+        },
         headers=_auth(worker_user),
     )
     assert response.status_code == 201
@@ -401,11 +416,21 @@ async def test_any_worker_changes_criticality_and_it_is_logged(client, worker_us
 async def test_level_chosen_at_creation_is_logged_after_creation(client, worker_user, processes):
     response = await client.post(
         "/api/deals/",
-        json={"process_type": "Flow", "client_name": "Urgent", "client_phone": "1", "criticality": "high"},
+        json={
+            "process_type": "Flow",
+            "client_name": "Urgent",
+            "client_phone": "1",
+            "due_date": FAR_FUTURE,
+            "criticality": "high",
+        },
         headers=_auth(worker_user),
     )
     log = await _log(client, worker_user, response.json()["id"])
-    assert [(e["kind"], e["criticality_to"]) for e in log] == [("created", None), ("criticality", "high")]
+    assert [(e["kind"], e["criticality_to"]) for e in log] == [
+        ("created", None),
+        ("criticality", "high"),
+        ("deadline", None),
+    ]
 
 
 @pytest.mark.asyncio

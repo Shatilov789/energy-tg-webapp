@@ -4,7 +4,7 @@ Knows nothing about HTTP. Failures are raised as WorkflowError subclasses and tr
 responses by the API layer.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,7 @@ from backend.app.models.user import User
 from backend.app.processes.definition import DecisionRequired, ProcessDefinition
 from backend.app.processes.registry import PROCESSES
 from backend.app.services.audit import log_action
+from backend.app.services.deadlines import set_object_deadline
 
 
 class WorkflowError(Exception):
@@ -90,6 +91,7 @@ async def load_deal(db: AsyncSession, deal_id: int, *, for_update: bool = False)
             selectinload(Deal.current_stage),
             selectinload(Deal.progress).selectinload(DealStageProgress.stage),
             selectinload(Deal.progress).selectinload(DealStageProgress.comments),
+            selectinload(Deal.deadlines),
         )
         .execution_options(populate_existing=True)
     )
@@ -113,6 +115,7 @@ async def start_deal(
     object_address: str | None = None,
     lead_source: str | None = None,
     criticality: DealCriticality = DealCriticality.NORMAL,
+    due_date: date | None = None,
 ) -> Deal:
     """Register a new deal, in progress at the first stage of its process."""
     process = get_process(process_type)
@@ -160,7 +163,19 @@ async def start_deal(
     if criticality != DealCriticality.NORMAL:
         # Chosen at creation: logged as a change from "normal", so the object log shows who set it.
         await _log_criticality_change(db, actor, deal, DealCriticality.NORMAL.value, criticality.value)
-    return await load_deal(db, deal.id)
+    deal = await load_deal(db, deal.id)
+    if due_date is not None:
+        await set_object_deadline(db, deal, due_date, actor)
+    return deal
+
+
+async def set_deadline(db: AsyncSession, *, deal_id: int, actor: User, due_date: date) -> Deal:
+    """Move the deadline of an active object; the change goes into the object log."""
+    deal = await load_deal(db, deal_id, for_update=True)
+    if deal.status != DealStatus.ACTIVE:
+        raise DealNotActive(deal_id)
+    await set_object_deadline(db, deal, due_date, actor)
+    return deal
 
 
 async def set_criticality(db: AsyncSession, *, deal_id: int, actor: User, criticality: DealCriticality) -> Deal:

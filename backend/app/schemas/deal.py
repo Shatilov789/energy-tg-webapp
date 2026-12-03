@@ -1,6 +1,6 @@
 """Deal / Stage schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -30,10 +30,16 @@ class DealCreate(BaseModel):
     object_address: str | None = None
     lead_source: str | None = None
     criticality: DealCriticality = DealCriticality.NORMAL
+    # By when the object has to be done; required, not in the past (checked by the endpoint).
+    due_date: date
 
 
 class DealCriticalityUpdate(BaseModel):
     criticality: DealCriticality
+
+
+class DealDeadlineUpdate(BaseModel):
+    due_date: date
 
 
 class DealResponse(BaseModel):
@@ -47,6 +53,8 @@ class DealResponse(BaseModel):
     status: DealStatus
     closure_reason: str | None
     criticality: DealCriticality = DealCriticality.NORMAL
+    # The deadline of the whole object; None for objects created before deadlines existed.
+    due_date: date | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -102,7 +110,7 @@ class DealAdvance(BaseModel):
 class DealLogEvent(BaseModel):
     """One line of the object log (GET /deals/{id}/log)."""
 
-    kind: Literal["created", "stage_done", "criticality", "completed", "closed"]
+    kind: Literal["created", "stage_done", "criticality", "deadline", "completed", "closed"]
     at: datetime
     user_name: str | None = None
     progress_id: int | None = None
@@ -112,3 +120,6 @@ class DealLogEvent(BaseModel):
     # kind="criticality": the level before and after the change.
     criticality_from: DealCriticality | None = None
     criticality_to: DealCriticality | None = None
+    # kind="deadline": the date before (None when first set) and after the change.
+    deadline_from: date | None = None
+    deadline_to: date | None = None

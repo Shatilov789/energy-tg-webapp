@@ -13,7 +13,7 @@ export function formatDateTime(dateStr) {
   return new Date(dateStr).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-function pluralDays(n) {
+export function pluralDays(n) {
   const mod10 = n % 10;
   const mod100 = n % 100;
   if (mod100 >= 11 && mod100 <= 14) return 'днів';

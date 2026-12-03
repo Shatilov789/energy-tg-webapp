@@ -12,6 +12,7 @@ from backend.app.db.base import Base
 from backend.app.db.session import async_session, engine
 from backend.app.processes.catalog import seed_process_catalog
 from backend.app.services.bot import start_bot, stop_bot
+from backend.app.services.reminder_scheduler import start_reminders, stop_reminders
 from backend.app.services.seed import ensure_configured_admin, seed_dev_admin
 
 logging.basicConfig(
@@ -46,9 +47,11 @@ async def lifespan(app: FastAPI):
         await seed_process_catalog(db)
 
     await start_bot()
+    start_reminders()
 
     yield
 
+    await stop_reminders()
     await stop_bot()
     await engine.dispose()
     logger.info("Shutdown complete")

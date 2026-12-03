@@ -1,13 +1,14 @@
 """The object log: key events of a deal in time order — who did what and when.
 
-Built from the deal, its stage visits and the audit log (who completed a stage, criticality changes).
+Built from the deal, its stage visits and the audit log (who completed a stage, criticality and
+deadline changes).
 Only completions are listed: a stage starts the moment the previous one is done, by the same
 person, so the time between two completions is how long a stage took.
 Stage chat messages and comments stay out: they live in the stage chat.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,9 +19,10 @@ from backend.app.models.user import User
 from backend.app.processes.definition import ProcessDefinition
 from backend.app.processes.registry import PROCESSES
 from backend.app.schemas.deal import DealLogEvent
+from backend.app.services.deadlines import DEADLINE_ENTITY
 
 # Events at the same moment read in this order.
-_RANK = {"created": 0, "criticality": 1, "stage_done": 2, "completed": 3, "closed": 3}
+_RANK = {"created": 0, "criticality": 1, "deadline": 1, "stage_done": 2, "completed": 3, "closed": 3}
 
 
 async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
@@ -28,8 +30,14 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
     process = PROCESSES.get(deal.process_type)
     completed_by = await _completed_by(db, deal.id)
     criticality_changes = await _criticality_changes(db, deal.id)
+    deadline_changes = await _deadline_changes(db, deal.id)
     names = await _user_names(
-        db, {deal.created_by_id, *completed_by.values(), *(entry.user_id for entry in criticality_changes)}
+        db,
+        {
+            deal.created_by_id,
+            *completed_by.values(),
+            *(entry.user_id for entry in [*criticality_changes, *deadline_changes]),
+        },
     )
 
     events = [DealLogEvent(kind="created", at=_aware(deal.created_at), user_name=names.get(deal.created_by_id))]
@@ -41,6 +49,7 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
             events.append(_done_event(visit, names.get(completed_by.get(visit.id))))
 
     events.extend(_criticality_event(entry, names.get(entry.user_id)) for entry in criticality_changes)
+    events.extend(_deadline_event(entry, names.get(entry.user_id)) for entry in deadline_changes)
 
     end = _end_event(deal, process)
     if end:
@@ -74,6 +83,17 @@ def _criticality_event(entry: AuditLog, user_name: str | None) -> DealLogEvent:
         user_name=user_name,
         criticality_from=change.get("from"),
         criticality_to=change.get("to"),
+    )
+
+
+def _deadline_event(entry: AuditLog, user_name: str | None) -> DealLogEvent:
+    change = json.loads(entry.details or "{}")
+    return DealLogEvent(
+        kind="deadline",
+        at=_aware(entry.created_at),
+        user_name=user_name,
+        deadline_from=date.fromisoformat(change["from"]) if change.get("from") else None,
+        deadline_to=date.fromisoformat(change["to"]) if change.get("to") else None,
     )
 
 
@@ -112,6 +132,16 @@ async def _criticality_changes(db: AsyncSession, deal_id: int) -> list[AuditLog]
     rows = await db.execute(
         select(AuditLog)
         .where(AuditLog.deal_id == deal_id, AuditLog.action == AuditAction.CRITICALITY_CHANGE)
+        .order_by(AuditLog.created_at, AuditLog.id)
+    )
+    return list(rows.scalars())
+
+
+async def _deadline_changes(db: AsyncSession, deal_id: int) -> list[AuditLog]:
+    """Deadline settings of a deal (services.deadlines writes them), oldest first."""
+    rows = await db.execute(
+        select(AuditLog)
+        .where(AuditLog.deal_id == deal_id, AuditLog.entity_type == DEADLINE_ENTITY)
         .order_by(AuditLog.created_at, AuditLog.id)
     )
     return list(rows.scalars())

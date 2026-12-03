@@ -37,6 +37,14 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
 - `frontend/src/pages/DealPage.jsx` — an object: tabs «Етапи» (stages, «Далі», «Так/Ні») and «Лог»
 - `frontend/src/components/deal/DealLog.jsx` — the «Лог» tab
 - `frontend/src/processes.js` — process labels and icons
+- Deadline of an object (required at creation, only an admin moves it; a separate table so stage deadlines can come later):
+  - `backend/app/models/deadline.py` — `DealDeadline` (`progress_id` NULL = the whole object)
+  - `backend/app/services/deadlines.py` — state (days left, soon / overdue), setting it with a log line
+  - `backend/app/services/reminders.py` — `REMINDER_RULES` (7 days ahead once, overdue daily), recipients, admin reminder
+  - `backend/app/services/reminder_scheduler.py` — background check every `REMINDER_CHECK_HOURS`, started in `main.py` lifespan
+  - `PATCH /api/deals/{id}/deadline` (admin); `backend/app/api/endpoints/deadline_admin.py` — `/api/admin/deadlines`, `.../{deal_id}/remind`
+  - `frontend/src/deadline.js`, `components/DeadlinePicker.jsx`, `components/deal/DeadlineLine.jsx`, `components/admin/DeadlinesTab.jsx`, `RemindModal.jsx`
+  - `backend/tests/test_deadlines.py`
 - Criticality (normal / high / critical, critical first in the list): `PATCH /api/deals/{id}/criticality`; `frontend/src/criticality.js`, `components/CriticalityPill.jsx`, `components/deal/CriticalityPicker.jsx`
 - `backend/tests/test_deals.py`, `backend/tests/test_processes.py`
 

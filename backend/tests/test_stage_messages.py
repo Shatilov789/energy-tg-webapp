@@ -27,6 +27,9 @@ CHAT = ProcessDefinition(
     },
 )
 
+# Any deadline far enough ahead to stay out of reminders.
+FAR_FUTURE = "2099-01-01"
+
 
 @pytest_asyncio.fixture
 async def process(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,7 +44,12 @@ def _auth(user: User) -> dict[str, str]:
 async def _create_deal(client: AsyncClient, user: User) -> dict:
     response = await client.post(
         "/api/deals/",
-        json={"process_type": CHAT.name, "client_name": "Client", "client_phone": "+380000000000"},
+        json={
+            "process_type": CHAT.name,
+            "client_name": "Client",
+            "client_phone": "+380000000000",
+            "due_date": FAR_FUTURE,
+        },
         headers=_auth(user),
     )
     assert response.status_code == 201, response.text

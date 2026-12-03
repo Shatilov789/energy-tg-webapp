@@ -5,25 +5,32 @@ import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { IconUserPlus } from '@tabler/icons-react';
 import CreateUserModal from '../components/admin/CreateUserModal';
 import UsersTab from '../components/admin/UsersTab';
+import DeadlinesTab from '../components/admin/DeadlinesTab';
+import RemindModal from '../components/admin/RemindModal';
 
 let adminCache = null;
 
 export default function AdminPage() {
   const [users, setUsers] = useState(adminCache?.users ?? []);
+  const [dueObjects, setDueObjects] = useState(adminCache?.dueObjects ?? []);
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(!adminCache);
   const [error, setError] = useState(null);
   const showLoadingText = useDelayedLoadingText(loading);
+  const [tab, setTab] = useState('users'); // 'users' | 'deadlines'
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [remindItem, setRemindItem] = useState(null);
+  const [remindedIds, setRemindedIds] = useState(() => new Set());
 
   useEffect(() => { loadData(); }, []);
 
   async function loadData() {
     try {
-      const [usrs, meData] = await Promise.all([api.getAdminUsers(), api.getMe()]);
+      const [usrs, meData, due] = await Promise.all([api.getAdminUsers(), api.getMe(), api.getDueObjects()]);
       setUsers(usrs);
       setMe(meData);
-      adminCache = { users: usrs };
+      setDueObjects(due);
+      adminCache = { users: usrs, dueObjects: due };
     } catch (err) {
       if (!adminCache) setError(err.message);
     } finally {
@@ -46,6 +53,12 @@ export default function AdminPage() {
     await loadData();
   }
 
+  async function handleSendReminder(userIds) {
+    await api.remindAboutDeadline(remindItem.deal_id, userIds);
+    setRemindedIds(prev => new Set(prev).add(remindItem.deal_id));
+    setRemindItem(null);
+  }
+
   if (loading) return <div className="loading">{showLoadingText ? 'Завантаження...' : ''}</div>;
   if (error) return <div className="error">{error}</div>;
 
@@ -54,21 +67,55 @@ export default function AdminPage() {
       <div className="tbar">
         <div style={{ flex: 1 }}>
           <h1>Адміністрування</h1>
-          <div className="tbar-s">Керування користувачами</div>
+          <div className="tbar-s">{tab === 'users' ? 'Керування користувачами' : 'Прострочені й ті, що скоро спливають'}</div>
         </div>
-        <button className="ib" title="Додати користувача" onClick={() => setUserModalOpen(true)}>
-          <IconUserPlus size={18} />
+        {tab === 'users' && (
+          <button className="ib" title="Додати користувача" onClick={() => setUserModalOpen(true)}>
+            <IconUserPlus size={18} />
+          </button>
+        )}
+      </div>
+
+      <div className="seg" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'users'}
+          className={`seg-btn${tab === 'users' ? ' on' : ''}`}
+          onClick={() => setTab('users')}
+        >
+          Користувачі
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'deadlines'}
+          className={`seg-btn${tab === 'deadlines' ? ' on' : ''}`}
+          onClick={() => setTab('deadlines')}
+        >
+          Терміни <span className="seg-count">{dueObjects.length}</span>
         </button>
       </div>
 
       <div className="sc">
-        <UsersTab users={users} currentUserId={me?.id} onToggleActive={handleToggleActive} />
+        {tab === 'users' && (
+          <UsersTab users={users} currentUserId={me?.id} onToggleActive={handleToggleActive} />
+        )}
+        {tab === 'deadlines' && (
+          <DeadlinesTab items={dueObjects} remindedIds={remindedIds} onRemind={setRemindItem} />
+        )}
       </div>
 
       <TabBar active="admin" isAdmin />
 
       {userModalOpen && (
         <CreateUserModal onCreate={handleCreateUser} onClose={() => setUserModalOpen(false)} />
+      )}
+      {remindItem && (
+        <RemindModal
+          item={remindItem}
+          users={users}
+          onSend={handleSendReminder}
+          onClose={() => setRemindItem(null)}
+        />
       )}
     </div>
   );

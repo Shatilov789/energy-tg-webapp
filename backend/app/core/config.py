@@ -25,8 +25,11 @@ class Settings(BaseSettings):
     # Stays empty when the web app and the API share one origin.
     cors_origins: str = ""
 
-    # Reminder: days before sending notification about unfilled step
-    reminder_delay_days: int = 2
+    # Deadlines: "today" is the date in this time zone; the warning comes this many days ahead.
+    app_timezone: str = "Europe/Kyiv"
+    deadline_warning_days: int = 7
+    # How often the background check looks for deadlines to remind about.
+    reminder_check_hours: int = 12
 
     # extra="ignore": the shared .env also carries variables meant for other containers (POSTGRES_*).
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}

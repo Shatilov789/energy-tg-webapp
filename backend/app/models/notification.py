@@ -12,6 +12,8 @@ from backend.app.db.base import Base
 class NotificationType(str, enum.Enum):
     # Stored as a plain string (no database enum), so adding a kind needs no migration.
     REMINDER = "reminder"
+    DEADLINE_SOON = "deadline_soon"
+    DEADLINE_OVERDUE = "deadline_overdue"
     STAGE_REPLY = "stage_reply"
     STAGE_MENTION = "stage_mention"
 

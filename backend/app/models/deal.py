@@ -91,6 +91,12 @@ class Deal(Base):
         cascade="all, delete-orphan",
         order_by="[DealStageProgress.created_at, DealStageProgress.id]",
     )
+    deadlines: Mapped[list["DealDeadline"]] = relationship(back_populates="deal", cascade="all, delete-orphan")
+
+    @property
+    def object_deadline(self) -> "DealDeadline | None":
+        """The deadline of the object as a whole (not of one stage)."""
+        return next((d for d in self.deadlines if d.progress_id is None), None)
 
     def __repr__(self) -> str:
         return f"<Deal {self.id} '{self.client_name}' status={self.status.value}>"
