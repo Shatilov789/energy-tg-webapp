@@ -13,6 +13,7 @@ from backend.app.models.deal import Deal, DealCriticality, DealStageProgress, De
 from backend.app.models.user import User
 from backend.app.processes import engine
 from backend.app.processes.registry import PROCESSES
+from backend.app.schemas.deadline import DeadlineRequestCreate
 from backend.app.schemas.deal import (
     DealAdvance,
     DealCreate,
@@ -24,8 +25,8 @@ from backend.app.schemas.deal import (
     DealStageProgressResponse,
     StageResponse,
 )
-from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD
-from backend.app.services import deadlines
+from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD, RESPONSES_CRUD_CONFLICT
+from backend.app.services import deadline_requests, deadlines
 from backend.app.services.deal_log import build_deal_log
 
 router = APIRouter(prefix="/deals", tags=["deals"])
@@ -159,6 +160,36 @@ async def set_deal_deadline(
     return _to_detail(deal)
 
 
+@router.post(
+    "/{deal_id}/deadline-requests",
+    response_model=DealDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=RESPONSES_CRUD_CONFLICT,
+)
+async def request_deadline_change(
+    deal_id: int,
+    data: DeadlineRequestCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ask the admins to move an active object's deadline; one open request per object."""
+    _check_due_date(data.due_date)
+    try:
+        await deadline_requests.create_request(
+            db, deal_id=deal_id, actor=current_user, due_date=data.due_date, reason=data.reason
+        )
+        deal = await engine.load_deal(db, deal_id)
+    except engine.WorkflowError as exc:
+        raise _to_http_error(exc) from exc
+    except deadline_requests.NoDeadline as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "У обʼєкта немає терміну") from exc
+    except deadline_requests.SameDate as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Це і є поточний термін") from exc
+    except deadline_requests.RequestAlreadyPending as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запит на зміну терміну вже очікує рішення") from exc
+    return _to_detail(deal)
+
+
 def _check_due_date(due_date: date) -> None:
     if due_date < deadlines.today():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Термін не може бути в минулому")
@@ -227,6 +258,9 @@ def _to_detail(deal: Deal) -> DealDetailResponse:
     return DealDetailResponse(
         **_to_list_item(deal).model_dump(),
         current_stage_is_decision=active[0].is_decision if len(active) == 1 else False,
+        pending_deadline_request=(
+            deadline_requests.to_response(deal.pending_deadline_request) if deal.pending_deadline_request else None
+        ),
         active_stages=active,
         history=history,
     )

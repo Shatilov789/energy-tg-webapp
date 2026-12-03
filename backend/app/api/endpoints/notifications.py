@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.security import get_current_user
 from backend.app.db.session import get_db
-from backend.app.models.notification import Notification
+from backend.app.models.notification import ACTION_TYPES, Notification
 from backend.app.models.user import User
 from backend.app.schemas.error import RESPONSES_AUTH
 from backend.app.schemas.notification import NotificationResponse
@@ -47,10 +47,14 @@ async def mark_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Mark notification as read."""
+    """Mark notification as read; one that asks for an action stays unread until it is taken."""
     await db.execute(
         update(Notification)
-        .where(Notification.id == notification_id, Notification.user_id == current_user.id)
+        .where(
+            Notification.id == notification_id,
+            Notification.user_id == current_user.id,
+            Notification.type.not_in(ACTION_TYPES),
+        )
         .values(is_read=True)
     )
     return {"detail": "Marked as read"}
@@ -61,10 +65,14 @@ async def mark_all_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Mark all notifications as read."""
+    """Mark all notifications as read, except those still waiting for an action."""
     await db.execute(
         update(Notification)
-        .where(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        .where(
+            Notification.user_id == current_user.id,
+            Notification.is_read.is_(False),
+            Notification.type.not_in(ACTION_TYPES),
+        )
         .values(is_read=True)
     )
     return {"detail": "All marked as read"}

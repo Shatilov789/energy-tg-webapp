@@ -13,6 +13,7 @@ let adminCache = null;
 export default function AdminPage() {
   const [users, setUsers] = useState(adminCache?.users ?? []);
   const [dueObjects, setDueObjects] = useState(adminCache?.dueObjects ?? []);
+  const [deadlineRequests, setDeadlineRequests] = useState(adminCache?.deadlineRequests ?? []);
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(!adminCache);
   const [error, setError] = useState(null);
@@ -26,11 +27,17 @@ export default function AdminPage() {
 
   async function loadData() {
     try {
-      const [usrs, meData, due] = await Promise.all([api.getAdminUsers(), api.getMe(), api.getDueObjects()]);
+      const [usrs, meData, due, requests] = await Promise.all([
+        api.getAdminUsers(),
+        api.getMe(),
+        api.getDueObjects(),
+        api.getDeadlineRequests(),
+      ]);
       setUsers(usrs);
       setMe(meData);
       setDueObjects(due);
-      adminCache = { users: usrs, dueObjects: due };
+      setDeadlineRequests(requests);
+      adminCache = { users: usrs, dueObjects: due, deadlineRequests: requests };
     } catch (err) {
       if (!adminCache) setError(err.message);
     } finally {
@@ -67,7 +74,7 @@ export default function AdminPage() {
       <div className="tbar">
         <div style={{ flex: 1 }}>
           <h1>Адміністрування</h1>
-          <div className="tbar-s">{tab === 'users' ? 'Керування користувачами' : 'Прострочені й ті, що скоро спливають'}</div>
+          <div className="tbar-s">{tab === 'users' ? 'Керування користувачами' : 'Запити й терміни, що спливають'}</div>
         </div>
         {tab === 'users' && (
           <button className="ib" title="Додати користувача" onClick={() => setUserModalOpen(true)}>
@@ -91,7 +98,7 @@ export default function AdminPage() {
           className={`seg-btn${tab === 'deadlines' ? ' on' : ''}`}
           onClick={() => setTab('deadlines')}
         >
-          Терміни <span className="seg-count">{dueObjects.length}</span>
+          Терміни <span className="seg-count">{deadlineRequests.length + dueObjects.length}</span>
         </button>
       </div>
 
@@ -100,7 +107,13 @@ export default function AdminPage() {
           <UsersTab users={users} currentUserId={me?.id} onToggleActive={handleToggleActive} />
         )}
         {tab === 'deadlines' && (
-          <DeadlinesTab items={dueObjects} remindedIds={remindedIds} onRemind={setRemindItem} />
+          <DeadlinesTab
+            requests={deadlineRequests}
+            items={dueObjects}
+            remindedIds={remindedIds}
+            onRemind={setRemindItem}
+            onRequestDecided={loadData}
+          />
         )}
       </div>
 

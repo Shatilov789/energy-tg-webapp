@@ -3,6 +3,7 @@
 from functools import partial
 from urllib.parse import urlencode
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.session import add_after_commit
@@ -42,6 +43,15 @@ async def notify(
             deal_id=deal_id, progress_id=progress_id, message_id=message_id, notification_id=notification.id
         )
         add_after_commit(db, partial(send_telegram_notification, recipient.telegram_id, push_text, path=path))
+
+
+async def resolve_action(db: AsyncSession, *, notification_type: NotificationType, deal_id: int) -> None:
+    """The action an ACTION_TYPES notification asked for has been taken: it leaves «Активні» for everyone."""
+    await db.execute(
+        update(Notification)
+        .where(Notification.type == notification_type, Notification.deal_id == deal_id)
+        .values(is_read=True)
+    )
 
 
 def notification_path(

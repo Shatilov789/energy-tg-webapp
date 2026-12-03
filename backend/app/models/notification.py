@@ -1,4 +1,4 @@
-"""Notification model — in-app alerts about process objects, mirrored to Telegram."""
+"""Notification model вЂ” in-app alerts about process objects, mirrored to Telegram."""
 
 import enum
 from datetime import datetime
@@ -14,8 +14,15 @@ class NotificationType(str, enum.Enum):
     REMINDER = "reminder"
     DEADLINE_SOON = "deadline_soon"
     DEADLINE_OVERDUE = "deadline_overdue"
+    DEADLINE_REQUEST = "deadline_request"
+    DEADLINE_REQUEST_DECIDED = "deadline_request_decided"
     STAGE_REPLY = "stage_reply"
     STAGE_MENTION = "stage_mention"
+
+
+# Kinds that ask for an action: they stay unread (in В«РђРєС‚РёРІРЅС–В») until the action is taken,
+# whatever the user opens or marks; the service that takes it marks them read (see resolve_action).
+ACTION_TYPES: frozenset[NotificationType] = frozenset({NotificationType.DEADLINE_REQUEST})
 
 
 class Notification(Base):

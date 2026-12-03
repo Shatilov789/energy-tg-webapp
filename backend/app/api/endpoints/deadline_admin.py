@@ -1,4 +1,5 @@
-"""Admin endpoints for deadlines: objects whose deadline is close or past, and reminders about them."""
+"""Admin endpoints for deadlines: objects whose deadline is close or past, reminders about them,
+and requests to move a deadline."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,9 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.security import require_admin
 from backend.app.db.session import get_db
 from backend.app.models.user import User
-from backend.app.schemas.deadline import DeadlineReminderRequest, DeadlineReminderResponse, DueObjectResponse
-from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD, ErrorResponse
-from backend.app.services import reminders
+from backend.app.processes import engine
+from backend.app.schemas.deadline import (
+    DeadlineDecline,
+    DeadlineReminderRequest,
+    DeadlineReminderResponse,
+    DeadlineRequestResponse,
+    DueObjectResponse,
+    PendingDeadlineRequestResponse,
+)
+from backend.app.schemas.error import RESPONSES_AUTH, RESPONSES_CRUD, RESPONSES_CRUD_CONFLICT, ErrorResponse
+from backend.app.services import deadline_requests, reminders
 
 router = APIRouter(prefix="/admin/deadlines", tags=["admin"])
 
@@ -54,3 +63,54 @@ async def remind_about_deadline(
     except reminders.ReminderTargetNotFound as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Працівника не знайдено або він неактивний") from exc
     return DeadlineReminderResponse(sent=sent)
+
+
+@router.get("/requests", response_model=list[PendingDeadlineRequestResponse], responses=RESPONSES_AUTH)
+async def list_deadline_requests(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    """Open requests to move a deadline, oldest first."""
+    return [
+        PendingDeadlineRequestResponse(
+            **deadline_requests.to_response(request).model_dump(),
+            client_name=request.deal.client_name,
+            process_type=request.deal.process_type,
+        )
+        for request in await deadline_requests.list_pending(db)
+    ]
+
+
+@router.post(
+    "/requests/{request_id}/approve", response_model=DeadlineRequestResponse, responses=RESPONSES_CRUD_CONFLICT
+)
+async def approve_deadline_request(
+    request_id: int, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
+):
+    """Approve a request: the object's deadline moves to the date asked."""
+    return await _decide(db, request_id, admin, approve=True)
+
+
+@router.post(
+    "/requests/{request_id}/decline", response_model=DeadlineRequestResponse, responses=RESPONSES_CRUD_CONFLICT
+)
+async def decline_deadline_request(
+    request_id: int,
+    data: DeadlineDecline | None = None,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Decline a request, optionally saying why; its author is told either way."""
+    return await _decide(db, request_id, admin, approve=False, reason=data.reason if data else None)
+
+
+async def _decide(
+    db: AsyncSession, request_id: int, admin: User, *, approve: bool, reason: str | None = None
+) -> DeadlineRequestResponse:
+    try:
+        request = await deadline_requests.decide(db, request_id=request_id, admin=admin, approve=approve, reason=reason)
+    except deadline_requests.RequestNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Запит не знайдено") from exc
+    except deadline_requests.RequestAlreadyDecided as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Запит уже розглянуто") from exc
+    except engine.DealNotActive as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Обʼєкт неактивний") from exc
+    await db.refresh(request, ["deadline", "requested_by"])
+    return deadline_requests.to_response(request)

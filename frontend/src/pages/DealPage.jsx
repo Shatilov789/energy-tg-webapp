@@ -7,6 +7,7 @@ import StageChat from '../components/deal/StageChat';
 import DealLog from '../components/deal/DealLog';
 import CriticalityPicker from '../components/deal/CriticalityPicker';
 import DeadlineLine from '../components/deal/DeadlineLine';
+import DeadlineRequestCard from '../components/DeadlineRequestCard';
 import { DEAL_STATUS_LABELS, STAGE_STATUS_LABELS } from '../processes';
 import { daysSinceLabel } from '../utils/date';
 import { IconChevronLeft, IconChevronRight, IconCheck, IconX, IconGitBranch, IconBell } from '@tabler/icons-react';
@@ -145,6 +146,23 @@ export default function DealPage() {
     }
   }
 
+  // The deadline and its open request change together (a request, an approval); the rest stays.
+  function applyDeadline(updated) {
+    setDeal(prev => ({
+      ...prev,
+      due_date: updated.due_date,
+      pending_deadline_request: updated.pending_deadline_request,
+    }));
+  }
+
+  async function reloadDeadline() {
+    try {
+      applyDeadline(await api.getDeal(deal.id));
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
   const processLabel = deal.process_type;
   const dealState = isDealActive
     ? `${processLabel} · в роботі ${daysSinceLabel(deal.created_at)}`
@@ -164,7 +182,7 @@ export default function DealPage() {
           <DeadlineLine
             deal={deal}
             isAdmin={me?.role === 'admin'}
-            onChanged={updated => setDeal(prev => ({ ...prev, due_date: updated.due_date }))}
+            onChanged={applyDeadline}
           />
           <CriticalityPicker deal={deal} onChanged={updated => setDeal(prev => ({ ...prev, criticality: updated.criticality }))} />
         </div>
@@ -173,6 +191,16 @@ export default function DealPage() {
           {unreadCount > 0 && <span className="deal-hdr-dot"><span className="sr-only">{unreadCount} непрочитаних</span></span>}
         </button>
       </header>
+
+      {isDealActive && deal.pending_deadline_request && (
+        <div className="deal-req-wrap">
+          <DeadlineRequestCard
+            request={deal.pending_deadline_request}
+            isAdmin={me?.role === 'admin'}
+            onDecided={reloadDeadline}
+          />
+        </div>
+      )}
 
       <div className="seg" role="tablist">
         <button

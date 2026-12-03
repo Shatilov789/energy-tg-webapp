@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { IconBell, IconCheck, IconCircleCheck } from '@tabler/icons-react';
 import CriticalityPill from '../CriticalityPill';
+import DeadlineRequestCard from '../DeadlineRequestCard';
 import { getProcessIcon, getProcessTone } from '../../processes';
 import { deadlineRest, formatDue } from '../../deadline';
 
@@ -37,10 +38,27 @@ function DueCard({ item, reminded, onRemind }) {
   );
 }
 
-/** Objects whose deadline is close or past, the most overdue first. */
-export default function DeadlinesTab({ items, remindedIds, onRemind }) {
+/** Open requests to move a deadline first, then objects whose deadline is close or past. */
+export default function DeadlinesTab({ requests, items, remindedIds, onRemind, onRequestDecided }) {
+  const navigate = useNavigate();
   return (
     <>
+      {requests.length > 0 && (
+        <>
+          <div className="due-section">Запити · {requests.length}</div>
+          {requests.map(request => (
+            <DeadlineRequestCard
+              key={request.id}
+              request={request}
+              isAdmin
+              title={`${request.client_name} · ${request.process_type}`}
+              onOpen={() => navigate(`/deals/${request.deal_id}`)}
+              onDecided={onRequestDecided}
+            />
+          ))}
+          <div className="due-section">Терміни</div>
+        </>
+      )}
       {items.length === 0 && (
         <div className="empty-state"><IconCircleCheck size={40} />Прострочених обʼєктів немає</div>
       )}

@@ -9,6 +9,7 @@ import {
   IconBell,
   IconBellOff,
   IconCalendar,
+  IconCalendarEvent,
   IconChecks,
   IconMessageCircle,
 } from '@tabler/icons-react';
@@ -52,9 +53,15 @@ const TYPE_CONFIG = {
     unreadCls: 'ni-unread-error',
     dotColor: 'var(--status-dot)',
   },
+  deadline_request: { ...STAGE_MESSAGE, icon: IconCalendarEvent, actionLabel: 'Розглянути' },
+  deadline_request_decided: { ...STAGE_MESSAGE, icon: IconCalendarEvent, actionLabel: 'Відкрити' },
   stage_reply: STAGE_MESSAGE,
   stage_mention: { ...STAGE_MESSAGE, icon: IconAt },
 };
+
+// Mirrors ACTION_TYPES on the backend: they stay in «Активні» until the action is taken
+// (a deadline request until an admin decides it), whatever is opened or marked.
+const ACTION_TYPES = new Set(['deadline_request']);
 
 const DEFAULT_TYPE = {
   icon: IconBell,
@@ -110,7 +117,7 @@ export default function NotificationsPage() {
   // Moves notifications to «Прочитані» here and in the cache the page opens with next time.
   function setRead(isMarked) {
     setNotifications(prev => {
-      const next = prev.map(n => isMarked(n) ? { ...n, is_read: true } : n);
+      const next = prev.map(n => (isMarked(n) && !ACTION_TYPES.has(n.type) ? { ...n, is_read: true } : n));
       notificationsCache = next;
       return next;
     });
@@ -233,7 +240,7 @@ export default function NotificationsPage() {
                           {cfg.actionLabel}
                         </button>
                       )}
-                      {!n.is_read && (
+                      {!n.is_read && !ACTION_TYPES.has(n.type) && (
                         <button
                           className="ni-mark-read"
                           onClick={() => markRead(n.id)}

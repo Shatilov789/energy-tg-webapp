@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.app.models.audit import AuditAction
+from backend.app.models.deadline_request import DeadlineChangeRequest
 from backend.app.models.deal import (
     Deal,
     DealCriticality,
@@ -92,6 +93,7 @@ async def load_deal(db: AsyncSession, deal_id: int, *, for_update: bool = False)
             selectinload(Deal.progress).selectinload(DealStageProgress.stage),
             selectinload(Deal.progress).selectinload(DealStageProgress.comments),
             selectinload(Deal.deadlines),
+            selectinload(Deal.deadline_requests).selectinload(DeadlineChangeRequest.requested_by),
         )
         .execution_options(populate_existing=True)
     )

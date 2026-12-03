@@ -67,6 +67,12 @@ export const api = {
   getDueObjects: () => request('/admin/deadlines'),
   remindAboutDeadline: (dealId, userIds) =>
     request(`/admin/deadlines/${dealId}/remind`, { method: 'POST', body: JSON.stringify({ user_ids: userIds }) }),
+  getDeadlineRequests: () => request('/admin/deadlines/requests'),
+  decideDeadlineRequest: (requestId, approve, reason = null) =>
+    request(`/admin/deadlines/requests/${requestId}/${approve ? 'approve' : 'decline'}`, {
+      method: 'POST',
+      ...(approve ? {} : { body: JSON.stringify({ reason }) }),
+    }),
 
   // Deals
   getStages: (processType = 'СЕС') => request(`/deals/stages?process_type=${encodeURIComponent(processType)}`),
@@ -78,6 +84,8 @@ export const api = {
     request(`/deals/${id}/criticality`, { method: 'PATCH', body: JSON.stringify({ criticality }) }),
   setDealDeadline: (id, dueDate) =>
     request(`/deals/${id}/deadline`, { method: 'PATCH', body: JSON.stringify({ due_date: dueDate }) }),
+  requestDeadlineChange: (id, dueDate, reason) =>
+    request(`/deals/${id}/deadline-requests`, { method: 'POST', body: JSON.stringify({ due_date: dueDate, reason }) }),
   advanceDeal: (id, data) => request(`/deals/${id}/advance`, { method: 'POST', body: JSON.stringify(data) }),
 
   // Stage messages

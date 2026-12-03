@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from backend.app.models.deal import DealCriticality, DealStatus
+from backend.app.schemas.deadline import DeadlineRequestResponse
 
 
 class StageResponse(BaseModel):
@@ -97,6 +98,8 @@ class DealStageProgressResponse(BaseModel):
 
 class DealDetailResponse(DealListItemResponse):
     current_stage_is_decision: bool = False
+    # The open request to move the deadline, shown in the object header.
+    pending_deadline_request: DeadlineRequestResponse | None = None
     active_stages: list[DealStageProgressResponse] = []
     history: list[DealStageProgressResponse] = []
 
@@ -110,7 +113,16 @@ class DealAdvance(BaseModel):
 class DealLogEvent(BaseModel):
     """One line of the object log (GET /deals/{id}/log)."""
 
-    kind: Literal["created", "stage_done", "criticality", "deadline", "completed", "closed"]
+    kind: Literal[
+        "created",
+        "stage_done",
+        "criticality",
+        "deadline",
+        "deadline_request",
+        "deadline_request_decided",
+        "completed",
+        "closed",
+    ]
     at: datetime
     user_name: str | None = None
     progress_id: int | None = None
@@ -123,3 +135,8 @@ class DealLogEvent(BaseModel):
     # kind="deadline": the date before (None when first set) and after the change.
     deadline_from: date | None = None
     deadline_to: date | None = None
+    # kind="deadline_request": the reason given (the date is deadline_to).
+    # kind="deadline_request_decided": whether it was approved (the date asked is deadline_to)
+    # and, for a decline, the admin's reason if they gave one.
+    reason: str | None = None
+    approved: bool | None = None

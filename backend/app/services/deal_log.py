@@ -19,10 +19,20 @@ from backend.app.models.user import User
 from backend.app.processes.definition import ProcessDefinition
 from backend.app.processes.registry import PROCESSES
 from backend.app.schemas.deal import DealLogEvent
+from backend.app.services.deadline_requests import REQUEST_ENTITY
 from backend.app.services.deadlines import DEADLINE_ENTITY
 
 # Events at the same moment read in this order.
-_RANK = {"created": 0, "criticality": 1, "deadline": 1, "stage_done": 2, "completed": 3, "closed": 3}
+_RANK = {
+    "created": 0,
+    "criticality": 1,
+    "deadline_request": 1,
+    "deadline_request_decided": 1,
+    "deadline": 1,
+    "stage_done": 2,
+    "completed": 3,
+    "closed": 3,
+}
 
 
 async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
@@ -30,13 +40,14 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
     process = PROCESSES.get(deal.process_type)
     completed_by = await _completed_by(db, deal.id)
     criticality_changes = await _criticality_changes(db, deal.id)
-    deadline_changes = await _deadline_changes(db, deal.id)
+    deadline_changes = await _audit_entries(db, deal.id, DEADLINE_ENTITY)
+    request_entries = await _audit_entries(db, deal.id, REQUEST_ENTITY)
     names = await _user_names(
         db,
         {
             deal.created_by_id,
             *completed_by.values(),
-            *(entry.user_id for entry in [*criticality_changes, *deadline_changes]),
+            *(entry.user_id for entry in [*criticality_changes, *deadline_changes, *request_entries]),
         },
     )
 
@@ -48,8 +59,14 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
         if visit.status == StageStatus.DONE and visit.completed_at:
             events.append(_done_event(visit, names.get(completed_by.get(visit.id))))
 
-    events.extend(_criticality_event(entry, names.get(entry.user_id)) for entry in criticality_changes)
-    events.extend(_deadline_event(entry, names.get(entry.user_id)) for entry in deadline_changes)
+    # Audit-based lines in the order they were written: same-moment lines keep their real order.
+    audit_lines = [
+        *((entry, _criticality_event) for entry in criticality_changes),
+        *((entry, _request_event) for entry in request_entries),
+        *((entry, _deadline_event) for entry in deadline_changes),
+    ]
+    for entry, make in sorted(audit_lines, key=lambda line: line[0].id):
+        events.append(make(entry, names.get(entry.user_id)))
 
     end = _end_event(deal, process)
     if end:
@@ -97,6 +114,28 @@ def _deadline_event(entry: AuditLog, user_name: str | None) -> DealLogEvent:
     )
 
 
+def _request_event(entry: AuditLog, user_name: str | None) -> DealLogEvent:
+    """A request to move the deadline (CREATE) or the admin's decision on it (UPDATE)."""
+    details = json.loads(entry.details or "{}")
+    asked = date.fromisoformat(details["to"]) if details.get("to") else None
+    if entry.action == AuditAction.CREATE:
+        return DealLogEvent(
+            kind="deadline_request",
+            at=_aware(entry.created_at),
+            user_name=user_name,
+            deadline_to=asked,
+            reason=details.get("reason"),
+        )
+    return DealLogEvent(
+        kind="deadline_request_decided",
+        at=_aware(entry.created_at),
+        user_name=user_name,
+        deadline_to=asked,
+        approved=bool(details.get("approved")),
+        reason=details.get("reason"),
+    )
+
+
 def _end_event(deal: Deal, process: ProcessDefinition | None) -> DealLogEvent | None:
     """«Обʼєкт завершено / закрито» at the moment the deal reached its last terminal stage."""
     if deal.status == DealStatus.ACTIVE or not process:
@@ -137,11 +176,11 @@ async def _criticality_changes(db: AsyncSession, deal_id: int) -> list[AuditLog]
     return list(rows.scalars())
 
 
-async def _deadline_changes(db: AsyncSession, deal_id: int) -> list[AuditLog]:
-    """Deadline settings of a deal (services.deadlines writes them), oldest first."""
+async def _audit_entries(db: AsyncSession, deal_id: int, entity_type: str) -> list[AuditLog]:
+    """Audit entries of one kind about a deal, oldest first."""
     rows = await db.execute(
         select(AuditLog)
-        .where(AuditLog.deal_id == deal_id, AuditLog.entity_type == DEADLINE_ENTITY)
+        .where(AuditLog.deal_id == deal_id, AuditLog.entity_type == entity_type)
         .order_by(AuditLog.created_at, AuditLog.id)
     )
     return list(rows.scalars())

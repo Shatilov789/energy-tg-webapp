@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   IconAlertTriangle,
   IconCalendar,
+  IconCalendarEvent,
   IconCheck,
   IconCircleX,
   IconFlag,
@@ -21,6 +22,8 @@ const KIND_ICON = {
   decision: { icon: IconGitBranch, tone: 'done' },
   criticality: { icon: IconAlertTriangle, tone: 'crit' },
   deadline: { icon: IconCalendar, tone: 'muted' },
+  deadline_request: { icon: IconCalendarEvent, tone: 'muted' },
+  deadline_request_decided: { icon: IconCalendarEvent, tone: 'muted' },
   completed: { icon: IconFlag, tone: 'finish' },
   closed: { icon: IconCircleX, tone: 'closed' },
 };
@@ -42,6 +45,11 @@ function eventText(e) {
       return e.deadline_from
         ? `Термін: ${formatDue(e.deadline_from)} → ${formatDue(e.deadline_to)}`
         : `Термін: до ${formatDue(e.deadline_to)}`;
+    case 'deadline_request':
+      return `Запит на термін до ${formatDue(e.deadline_to)}: ${e.reason}`;
+    case 'deadline_request_decided':
+      if (e.approved) return `Запит на термін до ${formatDue(e.deadline_to)} — прийнято`;
+      return `Запит на термін до ${formatDue(e.deadline_to)} — відхилено${e.reason ? `: ${e.reason}` : ''}`;
     case 'completed': return 'Обʼєкт завершено';
     case 'closed': return e.stage_name ? `Обʼєкт закрито: ${e.stage_name}` : 'Обʼєкт закрито';
     default: return '';

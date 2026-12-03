@@ -45,6 +45,7 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
   - `PATCH /api/deals/{id}/deadline` (admin); `backend/app/api/endpoints/deadline_admin.py` — `/api/admin/deadlines`, `.../{deal_id}/remind`
   - `frontend/src/deadline.js`, `components/DeadlinePicker.jsx`, `components/deal/DeadlineLine.jsx`, `components/admin/DeadlinesTab.jsx`, `RemindModal.jsx`
   - `backend/tests/test_deadlines.py`
+  - Requests to move it (a worker asks, an admin decides): `models/deadline_request.py`, `services/deadline_requests.py`, `POST /api/deals/{id}/deadline-requests`, `/api/admin/deadlines/requests…`; `components/DeadlineRequestCard.jsx`; `backend/tests/test_deadline_requests.py`
 - Criticality (normal / high / critical, critical first in the list): `PATCH /api/deals/{id}/criticality`; `frontend/src/criticality.js`, `components/CriticalityPill.jsx`, `components/deal/CriticalityPicker.jsx`
 - `backend/tests/test_deals.py`, `backend/tests/test_processes.py`
 

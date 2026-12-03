@@ -92,11 +92,22 @@ class Deal(Base):
         order_by="[DealStageProgress.created_at, DealStageProgress.id]",
     )
     deadlines: Mapped[list["DealDeadline"]] = relationship(back_populates="deal", cascade="all, delete-orphan")
+    deadline_requests: Mapped[list["DeadlineChangeRequest"]] = relationship(
+        back_populates="deal", cascade="all, delete-orphan", order_by="DeadlineChangeRequest.id"
+    )
 
     @property
     def object_deadline(self) -> "DealDeadline | None":
         """The deadline of the object as a whole (not of one stage)."""
         return next((d for d in self.deadlines if d.progress_id is None), None)
+
+    @property
+    def pending_deadline_request(self) -> "DeadlineChangeRequest | None":
+        """The open request to move the object's deadline, if any."""
+        deadline = self.object_deadline
+        if deadline is None:
+            return None
+        return next((r for r in self.deadline_requests if r.deadline_id == deadline.id and r.status == "pending"), None)
 
     def __repr__(self) -> str:
         return f"<Deal {self.id} '{self.client_name}' status={self.status.value}>"
