@@ -72,7 +72,7 @@ function formatMoment(iso) {
   return `${date} ${time}`;
 }
 
-/** The object log: key events oldest first; a stage event opens that stage. Read only. */
+/** The object log: key events newest first (the API sends them oldest first); a stage event opens that stage. Read only. */
 // criticality, dueDate: the object's current values; a change reloads the log so the new line shows up.
 export default function DealLog({ dealId, criticality, dueDate, onOpenStage }) {
   const [events, setEvents] = useState(null);
@@ -80,7 +80,7 @@ export default function DealLog({ dealId, criticality, dueDate, onOpenStage }) {
   const showLoadingText = useDelayedLoadingText(events === null && !failed);
 
   useEffect(() => {
-    api.getDealLog(dealId).then(setEvents).catch(() => setFailed(true));
+    api.getDealLog(dealId).then(list => setEvents([...list].reverse())).catch(() => setFailed(true));
   }, [dealId, criticality, dueDate]);
 
   if (failed) return <div className="empty-state">Не вдалося завантажити лог</div>;
