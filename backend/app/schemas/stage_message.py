@@ -37,11 +37,22 @@ class MessageQuote(BaseModel):
     is_comment: bool
 
 
+class MessagePhoto(BaseModel):
+    """A photo of a message; the files are at /api/photos/{id} and /api/photos/{id}/thumb."""
+
+    id: int
+    width: int
+    height: int
+    uploaded_by_id: int
+
+
 class StageMessageResponse(BaseModel):
     id: int
     author: MessageAuthor | None
+    # Empty for a message that is photos only.
     text: str
     is_comment: bool
     created_at: datetime
     reply_to: MessageQuote | None = None
     mentions: list[MessageAuthor] = []
+    photos: list[MessagePhoto] = []

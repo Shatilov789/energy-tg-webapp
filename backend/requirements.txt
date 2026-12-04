@@ -21,6 +21,11 @@ httpx==0.28.1
 # Telegram
 python-telegram-bot==21.9
 
+# Photos: decoding (HEIC from iPhones too), thumbnails, multipart uploads
+Pillow==11.1.0
+pillow-heif==0.21.0
+python-multipart==0.0.20
+
 # Utils
 python-dotenv==1.0.1
 python-dateutil==2.9.0

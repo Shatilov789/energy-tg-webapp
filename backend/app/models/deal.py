@@ -173,6 +173,19 @@ class DealStageComment(Base):
     reply_to: Mapped["DealStageComment | None"] = relationship(
         "DealStageComment", foreign_keys=[reply_to_id], remote_side=[id], uselist=False
     )
+    # Photos sent with the message, deleted ones included (see `live_photos`).
+    photos: Mapped[list["StagePhoto"]] = relationship(
+        back_populates="message", order_by="StagePhoto.id", cascade="all, delete-orphan"
+    )
+
+    @property
+    def live_photos(self) -> list["StagePhoto"]:
+        return [photo for photo in self.photos if not photo.is_deleted]
+
+    @property
+    def is_hidden(self) -> bool:
+        """A photo-only message whose every photo was deleted: it disappears from the chat."""
+        return not self.comment_text and bool(self.photos) and not self.live_photos
 
     def __repr__(self) -> str:
         return f"<DealStageComment {self.id} progress={self.deal_stage_progress_id}>"

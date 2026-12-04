@@ -120,6 +120,7 @@ class DealLogEvent(BaseModel):
         "deadline",
         "deadline_request",
         "deadline_request_decided",
+        "photo_deleted",
         "completed",
         "closed",
     ]

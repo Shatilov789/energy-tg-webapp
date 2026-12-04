@@ -5,6 +5,8 @@ Any active worker may read and write, on the current stage and on completed ones
 A reply quotes a message of the same thread and notifies that message's author.
 An @ mention notifies each mentioned user; one person gets one notification per message
 (a reply wins over a mention), and nobody is notified about their own message.
+A message may carry photos (then its text may be empty); a photo-only message whose photos were
+all deleted disappears from the thread.
 """
 
 from sqlalchemy import select
@@ -13,7 +15,9 @@ from sqlalchemy.orm import selectinload
 
 from backend.app.models.deal import DealStageComment, DealStageProgress
 from backend.app.models.notification import NotificationType
+from backend.app.models.photo import StagePhoto
 from backend.app.models.user import User
+from backend.app.services import photo_files
 from backend.app.services.notifications import notify
 
 # How much of a reply goes into the notification.
@@ -22,7 +26,9 @@ NOTIFICATION_PREVIEW_LENGTH = 200
 _WITH_AUTHORS = (
     selectinload(DealStageComment.author),
     selectinload(DealStageComment.reply_to).selectinload(DealStageComment.author),
+    selectinload(DealStageComment.reply_to).selectinload(DealStageComment.photos),
     selectinload(DealStageComment.mentioned_users),
+    selectinload(DealStageComment.photos),
 )
 
 
@@ -55,7 +61,8 @@ async def list_messages(
     )
     if after_id is not None:
         query = query.where(DealStageComment.id > after_id)
-    return list((await db.execute(query)).scalars().all())
+    messages = (await db.execute(query)).scalars().all()
+    return [message for message in messages if not message.is_hidden]
 
 
 async def add_message(
@@ -68,11 +75,16 @@ async def add_message(
     is_comment: bool = False,
     reply_to_id: int | None = None,
     mentioned_user_ids: list[int] | None = None,
+    photos: list[photo_files.PreparedPhoto] | None = None,
 ) -> DealStageComment:
-    """Save a message (or a stage comment) from `author` under a stage visit, with its author loaded."""
+    """Save a message (or a stage comment) from `author` under a stage visit, with its author loaded.
+
+    `photos` are already checked (photo_files.prepare_photo); their files are written here.
+    """
     visit = await _get_visit(db, deal_id=deal_id, progress_id=progress_id)
     target = await _get_reply_target(db, progress_id=progress_id, message_id=reply_to_id) if reply_to_id else None
     mentioned = await _get_mentioned_users(db, mentioned_user_ids or [])
+    photo_rows = _store_photos(author, photos or [])
 
     message = DealStageComment(
         deal_stage_progress_id=progress_id,
@@ -81,9 +93,15 @@ async def add_message(
         is_comment=is_comment,
         reply_to_id=target.id if target else None,
         mentioned_users=mentioned,
+        photos=photo_rows,
     )
     db.add(message)
-    await db.flush()
+    try:
+        await db.flush()
+    except Exception:
+        for row in photo_rows:
+            photo_files.remove_files(row.file_key)
+        raise
 
     notified = {author.id}
     if target is not None and await _notify_reply(db, visit=visit, target=target, reply=message, author=author):
@@ -101,6 +119,35 @@ async def add_message(
         .execution_options(populate_existing=True)
     )
     return result.scalar_one()
+
+
+def _store_photos(author: User, photos: list[photo_files.PreparedPhoto]) -> list[StagePhoto]:
+    """Write the files and build their rows. Should the transaction fail later, the files stay
+    on disk unreferenced — harmless, and rare enough not to chase."""
+    rows = []
+    for photo in photos:
+        key = photo_files.new_key()
+        photo_files.save_files(key, photo)
+        rows.append(
+            StagePhoto(
+                uploaded_by_id=author.id,
+                file_key=key,
+                width=photo.width,
+                height=photo.height,
+                size_bytes=len(photo.data),
+            )
+        )
+    return rows
+
+
+def message_preview(message: DealStageComment) -> str:
+    """The text of a message, or what stands for it when it is photos only."""
+    if message.comment_text:
+        return message.comment_text
+    count = len(message.live_photos)
+    if count == 0:
+        return "Фото видалено" if message.photos else ""
+    return "Фото" if count == 1 else f"Фото ({count})"
 
 
 async def _get_visit(db: AsyncSession, *, deal_id: int, progress_id: int) -> DealStageProgress:
@@ -123,10 +170,10 @@ async def _get_reply_target(db: AsyncSession, *, progress_id: int, message_id: i
             DealStageComment.deal_stage_progress_id == progress_id,
             DealStageComment.is_system_event.is_(False),
         )
-        .options(selectinload(DealStageComment.author))
+        .options(selectinload(DealStageComment.author), selectinload(DealStageComment.photos))
     )
     target = result.scalar_one_or_none()
-    if target is None:
+    if target is None or target.is_hidden:
         raise ReplyTargetNotFound(message_id)
     return target
 
@@ -192,7 +239,7 @@ async def _notify_about_message(
 ) -> None:
     """One notification about a stage message: where it is and how it starts; it links to the message."""
     where = f"Обʼєкт №{visit.deal.id} «{visit.deal.client_name}» · Етап {visit.stage.display_code}: {visit.stage.name}"
-    text = message.comment_text
+    text = message_preview(message)
     preview = text[:NOTIFICATION_PREVIEW_LENGTH] + ("…" if len(text) > NOTIFICATION_PREVIEW_LENGTH else "")
 
     await notify(

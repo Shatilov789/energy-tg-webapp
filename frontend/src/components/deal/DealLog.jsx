@@ -8,6 +8,7 @@ import {
   IconFlag,
   IconGitBranch,
   IconListDetails,
+  IconPhotoOff,
   IconPlus,
 } from '@tabler/icons-react';
 import { api } from '../../api/client';
@@ -24,6 +25,7 @@ const KIND_ICON = {
   deadline: { icon: IconCalendar, tone: 'muted' },
   deadline_request: { icon: IconCalendarEvent, tone: 'muted' },
   deadline_request_decided: { icon: IconCalendarEvent, tone: 'muted' },
+  photo_deleted: { icon: IconPhotoOff, tone: 'muted' },
   completed: { icon: IconFlag, tone: 'finish' },
   closed: { icon: IconCircleX, tone: 'closed' },
 };
@@ -50,6 +52,7 @@ function eventText(e) {
     case 'deadline_request_decided':
       if (e.approved) return `Запит на термін до ${formatDue(e.deadline_to)} — прийнято`;
       return `Запит на термін до ${formatDue(e.deadline_to)} — відхилено${e.reason ? `: ${e.reason}` : ''}`;
+    case 'photo_deleted': return e.stage_name ? `Фото видалено · ${stageTitle(e)}` : 'Фото видалено';
     case 'completed': return 'Обʼєкт завершено';
     case 'closed': return e.stage_name ? `Обʼєкт закрито: ${e.stage_name}` : 'Обʼєкт закрито';
     default: return '';

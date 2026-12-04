@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus, IconArrowBackUp, IconX,
+  IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus, IconArrowBackUp, IconX, IconPaperclip,
 } from '@tabler/icons-react';
 import { api } from '../../api/client';
 import { formatShortDateTime } from '../../utils/date';
 import MentionList from './MentionList';
 import { splitMentions } from './mentions';
 import useMentionInput from './useMentionInput';
+import PhotoGrid from './PhotoGrid';
+import PhotoViewer from './PhotoViewer';
+import PickedPhotos from './PickedPhotos';
+import { MAX_PHOTOS, compressPhoto, dropPhotoUrls, photosLabel } from './photos';
 
 // How often an open chat asks for new messages. A persistent connection replaces this later (#36).
 const POLL_MS = 4000;
@@ -30,18 +34,30 @@ function mergeMessages(current, incoming) {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+/** A message after one of its photos was deleted; null when nothing is left to show. */
+function withoutPhoto(message, photoId) {
+  const photos = message.photos.filter(p => p.id !== photoId);
+  if (!message.text && photos.length === 0) return null;
+  return { ...message, photos };
+}
+
+let pickedKey = 0;
+
 /**
  * Messages under one stage visit in one panel with the input: open on the stage in work,
  * collapsed to its header on others. Own messages sit on the right, others' on the left.
  * Stage comments are written in their own field above and highlighted in the thread.
  * A tap on any message picks it for a reply (sent from the chat input); a tap on a quote
  * scrolls to the original message.
+ * Photos go with a chat message (the paperclip; the text becomes their caption); a tap on one
+ * opens the full-screen viewer, where its sender or an admin (`isAdmin`) can delete it.
  * `focusMessageId` (from a notification link) scrolls to that message and highlights it once
  * the thread loads, then `onFocused` is called.
  * The parent remounts it per visit (key), so state never leaks between stages.
  */
 export default function StageChat({
-  dealId, progressId, currentUserId, initialCount = 0, defaultOpen = false, focusMessageId = null, onFocused,
+  dealId, progressId, currentUserId, isAdmin = false, initialCount = 0, defaultOpen = false,
+  focusMessageId = null, onFocused,
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState(null); // null until the first load
@@ -52,6 +68,14 @@ export default function StageChat({
   const [error, setError] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
+  // Photos picked for the next chat message: { key, file, preview } (preview: an object URL).
+  const [picked, setPicked] = useState([]);
+  const [preparing, setPreparing] = useState(false);
+  // The open full-screen viewer: which message and which of its photos.
+  const [viewer, setViewer] = useState(null);
+  const fileInputRef = useRef(null);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
   const lastIdRef = useRef(null);
   // Set synchronously: a second tap before re-render must not send the message twice.
   const sendingRef = useRef(false);
@@ -118,7 +142,10 @@ export default function StageChat({
     onFocused?.();
   }, [messages === null]);
 
-  useEffect(() => () => clearTimeout(highlightTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(highlightTimer.current);
+    pickedRef.current.forEach(item => URL.revokeObjectURL(item.preview));
+  }, []);
 
   function handleScroll() {
     const list = listRef.current;
@@ -146,21 +173,74 @@ export default function StageChat({
     return true;
   }
 
+  async function handlePickPhotos(event) {
+    const files = [...event.target.files];
+    event.target.value = ''; // picking the same photo again must fire onChange again
+    if (files.length === 0) return;
+    const room = MAX_PHOTOS - picked.length;
+    setError(files.length > room ? `Не більше ${MAX_PHOTOS} фото в одному повідомленні` : null);
+    setPreparing(true);
+    try {
+      const prepared = await Promise.all(files.slice(0, Math.max(room, 0)).map(compressPhoto));
+      setPicked(prev => [
+        ...prev,
+        ...prepared.map(file => ({ key: ++pickedKey, file, preview: URL.createObjectURL(file) })),
+      ]);
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function removePicked(key) {
+    setPicked(prev => {
+      prev.filter(item => item.key === key).forEach(item => URL.revokeObjectURL(item.preview));
+      return prev.filter(item => item.key !== key);
+    });
+  }
+
+  function clearPicked() {
+    picked.forEach(item => URL.revokeObjectURL(item.preview));
+    setPicked([]);
+  }
+
+  async function handleDeletePhoto(message, photo) {
+    await api.deletePhoto(photo.id);
+    dropPhotoUrls(photo.id);
+    setMessages(prev => {
+      const updated = prev.map(m => (m.id === message.id ? withoutPhoto(m, photo.id) : m));
+      const left = updated.find(m => m?.id === message.id);
+      // Quotes of a photo-only message follow what is left of it.
+      return updated.filter(Boolean).map(m => (
+        m.reply_to?.id === message.id && !message.text
+          ? { ...m, reply_to: { ...m.reply_to, text: photosLabel(left?.photos.length ?? 0) } }
+          : m
+      ));
+    });
+    if (!message.text && message.photos.length === 1) {
+      // That was its last photo: the message is gone.
+      if (replyTo?.id === message.id) setReplyTo(null);
+      setViewer(null);
+    }
+  }
+
   // A comment comes from the field above; a chat message (and so a reply) from the input below.
   async function handleSend(isComment) {
     const trimmed = (isComment ? commentText : text).trim();
     const mentions = isComment ? commentMentions : chatMentions;
-    if (!trimmed || sendingRef.current) return;
+    const files = isComment ? [] : picked.map(item => item.file);
+    if ((!trimmed && files.length === 0) || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
-      const message = await api.postStageMessage(dealId, progressId, {
+      const fields = {
         text: trimmed,
-        isComment,
         replyToId: isComment ? null : replyTo?.id,
         mentionedUserIds: mentions.ids(),
-      });
+      };
+      const message = files.length > 0
+        ? await api.postStagePhotos(dealId, progressId, { ...fields, files })
+        : await api.postStageMessage(dealId, progressId, { ...fields, isComment });
       stickToBottomRef.current = true;
       addMessages([message]);
       mentions.reset();
@@ -169,6 +249,7 @@ export default function StageChat({
       } else {
         setText('');
         setReplyTo(null);
+        clearPicked();
       }
     } catch (err) {
       setError(err.message);
@@ -181,6 +262,8 @@ export default function StageChat({
   const count = messages ? messages.length : initialCount;
   const title = count > 0 ? `Переписка · ${count}` : 'Переписка';
   const draftLength = Math.max(text.length, commentText.length);
+  const viewerMessage = viewer && messages?.find(m => m.id === viewer.messageId);
+  const sendingPhotos = sending && picked.length > 0;
 
   return (
     <>
@@ -245,16 +328,21 @@ export default function StageChat({
                           {m.reply_to.text}
                         </div>
                       )}
-                      <div className="chat-text">
-                        {splitMentions(m.text, m.mentions).map((part, i) => (part.user ? (
-                          <span
-                            key={i}
-                            className={`chat-mention${part.user.id === currentUserId ? ' chat-mention--me' : ''}`}
-                          >
-                            {part.text}
-                          </span>
-                        ) : part.text))}
-                      </div>
+                      {m.photos?.length > 0 && (
+                        <PhotoGrid photos={m.photos} onOpen={index => setViewer({ messageId: m.id, index })} />
+                      )}
+                      {m.text && (
+                        <div className="chat-text">
+                          {splitMentions(m.text, m.mentions).map((part, i) => (part.user ? (
+                            <span
+                              key={i}
+                              className={`chat-mention${part.user.id === currentUserId ? ' chat-mention--me' : ''}`}
+                            >
+                              {part.text}
+                            </span>
+                          ) : part.text))}
+                        </div>
+                      )}
                       <div className="chat-time">{formatShortDateTime(m.created_at)}</div>
                     </div>
                   </div>
@@ -267,7 +355,7 @@ export default function StageChat({
                 <IconArrowBackUp size={16} className="chat-reply-bar-icon" />
                 <div className="chat-reply-bar-content">
                   <span className="chat-reply-bar-author">{authorName(replyTo.author)}</span>
-                  {replyTo.text}
+                  {replyTo.text || photosLabel(replyTo.photos?.length ?? 0)}
                 </div>
                 <button className="chat-reply-cancel" onClick={() => setReplyTo(null)} aria-label="Скасувати відповідь">
                   <IconX size={16} />
@@ -276,13 +364,35 @@ export default function StageChat({
             )}
 
             <MentionList users={chatMentions.matches} onPick={chatMentions.pick} />
+            <PickedPhotos items={picked} onRemove={removePicked} />
             <div className="chat-form">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={handlePickPhotos}
+              />
+              <button
+                type="button"
+                className="chat-attach"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={sending || preparing || picked.length >= MAX_PHOTOS}
+                aria-label="Прикріпити фото"
+              >
+                <IconPaperclip size={20} />
+              </button>
               <textarea
                 ref={inputRef}
                 className="chat-input"
                 rows={1}
                 maxLength={MAX_LENGTH}
-                placeholder={replyTo ? 'Відповідь' : 'Повідомлення'}
+                placeholder={
+                  sendingPhotos ? 'Надсилання фото…'
+                    : picked.length > 0 ? 'Підпис до фото'
+                      : replyTo ? 'Відповідь' : 'Повідомлення'
+                }
                 value={text}
                 onChange={chatMentions.handleChange}
                 onBlur={chatMentions.close}
@@ -290,7 +400,7 @@ export default function StageChat({
               <button
                 className="chat-send"
                 onClick={() => handleSend(false)}
-                disabled={sending || !text.trim()}
+                disabled={sending || preparing || (!text.trim() && picked.length === 0)}
                 aria-label="Надіслати"
               >
                 <IconSend size={16} />
@@ -301,6 +411,17 @@ export default function StageChat({
           </>
         )}
       </div>
+
+      {viewerMessage && (
+        <PhotoViewer
+          photos={viewerMessage.photos}
+          startIndex={viewer.index}
+          caption={`${authorName(viewerMessage.author)} · ${formatShortDateTime(viewerMessage.created_at)}`}
+          canDelete={photo => isAdmin || photo.uploaded_by_id === currentUserId}
+          onDelete={photo => handleDeletePhoto(viewerMessage, photo)}
+          onClose={() => setViewer(null)}
+        />
+      )}
     </>
   );
 }

@@ -38,6 +38,8 @@ services:
     command: uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
       - ./backend:/app/backend
+      # Stage photos (settings.upload_dir), deleted ones under archive/.
+      - uploads:/app/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -60,3 +62,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads:

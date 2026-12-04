@@ -1,27 +1,35 @@
 """Messages under a deal stage visit: HTTP layer over backend.app.services.stage_messages."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.config import settings
 from backend.app.core.security import get_current_user
 from backend.app.db.session import get_db
 from backend.app.models.deal import DealStageComment
 from backend.app.models.user import User
 from backend.app.schemas.error import RESPONSES_CRUD
 from backend.app.schemas.stage_message import (
+    MAX_MENTIONS,
+    MESSAGE_MAX_LENGTH,
     QUOTE_LENGTH,
     MessageAuthor,
+    MessagePhoto,
     MessageQuote,
     StageMessageCreate,
     StageMessageResponse,
 )
-from backend.app.services import stage_messages
+from backend.app.services import photo_files, stage_messages
 
 router = APIRouter(prefix="/deals/{deal_id}/stages/{progress_id}/messages", tags=["stage messages"])
 
 _NOT_FOUND = "Етап обʼєкта не знайдено"
 _REPLY_TARGET_NOT_FOUND = "Повідомлення, на яке ви відповідаєте, не знайдено в цьому етапі"
 _MENTION_NOT_FOUND = "Згаданого працівника не знайдено або він неактивний"
+_TEXT_TOO_LONG = f"Текст задовгий: до {MESSAGE_MAX_LENGTH} символів"
+_TOO_MANY_MENTIONS = f"Не більше {MAX_MENTIONS} згадок в одному повідомленні"
+_INVALID_PHOTO = "Файл не схожий на фото: підходять JPG, PNG і HEIC"
 
 
 @router.get("", response_model=list[StageMessageResponse], responses=RESPONSES_CRUD)
@@ -52,17 +60,72 @@ async def create_stage_message(
 
     A reply notifies the quoted author; an @ mention notifies each mentioned user.
     """
-    try:
-        message = await stage_messages.add_message(
-            db,
-            deal_id=deal_id,
-            progress_id=progress_id,
-            author=current_user,
-            text=data.text,
-            is_comment=data.is_comment,
-            reply_to_id=data.reply_to_id,
-            mentioned_user_ids=data.mentioned_user_ids,
+    return await _add_message(
+        db,
+        deal_id=deal_id,
+        progress_id=progress_id,
+        author=current_user,
+        text=data.text,
+        is_comment=data.is_comment,
+        reply_to_id=data.reply_to_id,
+        mentioned_user_ids=data.mentioned_user_ids,
+    )
+
+
+@router.post(
+    "/photos", response_model=StageMessageResponse, status_code=status.HTTP_201_CREATED, responses=RESPONSES_CRUD
+)
+async def create_photo_message(
+    deal_id: int,
+    progress_id: int,
+    photos: list[UploadFile] = File(..., description="JPG, PNG or HEIC; see settings for the limits"),
+    text: str = Form(default="", description="Optional caption"),
+    reply_to_id: int | None = Form(default=None),
+    mentioned_user_ids: list[int] = Form(default=[]),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Post a chat message with photos (multipart form). Replies and @ mentions work as for text."""
+    caption = text.strip()
+    if len(caption) > MESSAGE_MAX_LENGTH:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _TEXT_TOO_LONG)
+    if len(mentioned_user_ids) > MAX_MENTIONS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _TOO_MANY_MENTIONS)
+    if not 1 <= len(photos) <= settings.max_photos_per_message:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Можна надіслати від 1 до {settings.max_photos_per_message} фото за раз",
         )
+
+    prepared = [await _prepare(upload) for upload in photos]
+    return await _add_message(
+        db,
+        deal_id=deal_id,
+        progress_id=progress_id,
+        author=current_user,
+        text=caption,
+        reply_to_id=reply_to_id,
+        mentioned_user_ids=mentioned_user_ids,
+        photos=prepared,
+    )
+
+
+async def _prepare(upload: UploadFile) -> photo_files.PreparedPhoto:
+    # One byte past the limit is enough to know the file is too big, without reading all of it.
+    raw = await upload.read(photo_files.max_photo_bytes() + 1)
+    try:
+        return await run_in_threadpool(photo_files.prepare_photo, raw)
+    except photo_files.PhotoTooLarge as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"Фото завелике: до {settings.max_photo_mb} МБ"
+        ) from exc
+    except photo_files.InvalidPhoto as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _INVALID_PHOTO) from exc
+
+
+async def _add_message(db: AsyncSession, **fields) -> StageMessageResponse:
+    try:
+        message = await stage_messages.add_message(db, **fields)
     except stage_messages.StageVisitNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_FOUND) from exc
     except stage_messages.ReplyTargetNotFound as exc:
@@ -84,7 +147,7 @@ def _to_response(message: DealStageComment) -> StageMessageResponse:
         quote = MessageQuote(
             id=message.reply_to.id,
             author=_to_author(message.reply_to.author),
-            text=message.reply_to.comment_text[:QUOTE_LENGTH],
+            text=stage_messages.message_preview(message.reply_to)[:QUOTE_LENGTH],
             is_comment=message.reply_to.is_comment,
         )
     return StageMessageResponse(
@@ -95,4 +158,8 @@ def _to_response(message: DealStageComment) -> StageMessageResponse:
         created_at=message.created_at,
         reply_to=quote,
         mentions=[_to_author(user) for user in message.mentioned_users],
+        photos=[
+            MessagePhoto(id=p.id, width=p.width, height=p.height, uploaded_by_id=p.uploaded_by_id)
+            for p in message.live_photos
+        ],
     )

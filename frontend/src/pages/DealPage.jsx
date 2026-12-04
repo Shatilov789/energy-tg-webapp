@@ -298,6 +298,7 @@ export default function DealPage() {
                 dealId={deal.id}
                 progressId={visit.id}
                 currentUserId={me?.id}
+                isAdmin={me?.role === 'admin'}
                 initialCount={visit.comments?.length ?? 0}
                 defaultOpen={(isActive && isDealActive) || focus?.progressId === visit.id}
                 focusMessageId={focus?.progressId === visit.id ? focus.messageId : null}

@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     # How often the background check looks for deadlines to remind about.
     reminder_check_hours: int = 12
 
+    # Stage photos. The limits are a first guess and may change (#1).
+    # Files live here, deleted ones under <upload_dir>/archive; back this folder up with the database.
+    upload_dir: str = "/app/data/uploads"
+    max_photos_per_message: int = 10
+    max_photo_mb: int = 10
+    # The app shrinks a phone photo before sending (~1600 px); the server caps whatever arrives.
+    photo_max_side: int = 2560
+    photo_thumb_side: int = 400
+
     # extra="ignore": the shared .env also carries variables meant for other containers (POSTGRES_*).
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 

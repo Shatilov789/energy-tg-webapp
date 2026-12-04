@@ -40,6 +40,9 @@ services:
       WEBAPP_URL: ${WEBAPP_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
     command: sh -c "alembic -c backend/alembic.ini upgrade head && exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+    volumes:
+      # Stage photos, deleted ones under archive/. Back this volume up together with the database (#15).
+      - uploads:/app/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -70,3 +73,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads:

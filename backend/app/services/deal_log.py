@@ -1,7 +1,7 @@
 """The object log: key events of a deal in time order — who did what and when.
 
 Built from the deal, its stage visits and the audit log (who completed a stage, criticality and
-deadline changes).
+deadline changes, deleted stage photos).
 Only completions are listed: a stage starts the moment the previous one is done, by the same
 person, so the time between two completions is how long a stage took.
 Stage chat messages and comments stay out: they live in the stage chat.
@@ -21,6 +21,7 @@ from backend.app.processes.registry import PROCESSES
 from backend.app.schemas.deal import DealLogEvent
 from backend.app.services.deadline_requests import REQUEST_ENTITY
 from backend.app.services.deadlines import DEADLINE_ENTITY
+from backend.app.services.stage_photos import PHOTO_ENTITY
 
 # Events at the same moment read in this order.
 _RANK = {
@@ -30,6 +31,7 @@ _RANK = {
     "deadline_request_decided": 1,
     "deadline": 1,
     "stage_done": 2,
+    "photo_deleted": 2,
     "completed": 3,
     "closed": 3,
 }
@@ -42,14 +44,16 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
     criticality_changes = await _criticality_changes(db, deal.id)
     deadline_changes = await _audit_entries(db, deal.id, DEADLINE_ENTITY)
     request_entries = await _audit_entries(db, deal.id, REQUEST_ENTITY)
+    photo_deletions = await _audit_entries(db, deal.id, PHOTO_ENTITY)
     names = await _user_names(
         db,
         {
             deal.created_by_id,
             *completed_by.values(),
-            *(entry.user_id for entry in [*criticality_changes, *deadline_changes, *request_entries]),
+            *(entry.user_id for entry in [*criticality_changes, *deadline_changes, *request_entries, *photo_deletions]),
         },
     )
+    visits = {visit.id: visit for visit in deal.progress}
 
     events = [DealLogEvent(kind="created", at=_aware(deal.created_at), user_name=names.get(deal.created_by_id))]
     for visit in deal.progress:
@@ -67,6 +71,8 @@ async def build_deal_log(db: AsyncSession, deal: Deal) -> list[DealLogEvent]:
     ]
     for entry, make in sorted(audit_lines, key=lambda line: line[0].id):
         events.append(make(entry, names.get(entry.user_id)))
+    for entry in photo_deletions:
+        events.append(_photo_deleted_event(entry, names.get(entry.user_id), visits))
 
     end = _end_event(deal, process)
     if end:
@@ -89,6 +95,20 @@ def _done_event(visit: DealStageProgress, completed_by_name: str | None) -> Deal
         stage_code=stage.display_code,
         stage_name=stage.name,
         decision_label=decision_label,
+    )
+
+
+def _photo_deleted_event(entry: AuditLog, user_name: str | None, visits: dict[int, DealStageProgress]) -> DealLogEvent:
+    """A stage photo deleted (stage_photos.delete_photo writes it); the line opens that stage."""
+    details = json.loads(entry.details or "{}")
+    visit = visits.get(details.get("progress_id"))
+    return DealLogEvent(
+        kind="photo_deleted",
+        at=_aware(entry.created_at),
+        user_name=user_name,
+        progress_id=visit.id if visit else None,
+        stage_code=visit.stage.display_code if visit else None,
+        stage_name=visit.stage.name if visit else None,
     )
 
 

@@ -48,6 +48,13 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
   - Requests to move it (a worker asks, an admin decides): `models/deadline_request.py`, `services/deadline_requests.py`, `POST /api/deals/{id}/deadline-requests`, `/api/admin/deadlines/requests…`; `components/DeadlineRequestCard.jsx`; `backend/tests/test_deadline_requests.py`
 - Criticality (normal / high / critical, critical first in the list): `PATCH /api/deals/{id}/criticality`; `frontend/src/criticality.js`, `components/CriticalityPill.jsx`, `components/deal/CriticalityPicker.jsx`
 - `backend/tests/test_deals.py`, `backend/tests/test_processes.py`
+- Stage chat photos (a photo is a chat message; deleting is soft — row marked, files to `archive/`, log line):
+  - `backend/app/models/photo.py` — `StagePhoto`; `DealStageComment.photos` / `live_photos` / `is_hidden`
+  - `backend/app/services/photo_files.py` — check and re-encode to JPEG (HEIC, no EXIF), thumbnail, files on disk (`settings.upload_dir`)
+  - `backend/app/services/stage_photos.py` — serve / delete (sender or admin)
+  - `POST /api/deals/{id}/stages/{progress_id}/messages/photos` (multipart, in `stage_messages.py`); `backend/app/api/endpoints/photos.py` — `GET /api/photos/{id}`, `.../thumb`, `DELETE`
+  - `frontend/src/components/deal/photos.js` (compression, blob URLs behind auth), `PhotoGrid.jsx`, `PhotoViewer.jsx`, `PickedPhotos.jsx`
+  - `backend/tests/test_stage_photos.py`
 
 ---
 

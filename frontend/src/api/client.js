@@ -26,11 +26,13 @@ function devTelegramId() {
   return sessionStorage.getItem('devTelegramId') ?? import.meta.env.VITE_DEV_TELEGRAM_ID ?? '123456789';
 }
 
-async function request(path, options = {}) {
+async function send(path, options = {}) {
+  // A FormData body sets its own multipart Content-Type, boundary included.
+  const isForm = options.body instanceof FormData;
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
       ...getAuthHeaders(),
       ...options.headers,
     },
@@ -41,8 +43,18 @@ async function request(path, options = {}) {
     // Validation errors (422) carry a list of field problems instead of a message.
     throw new Error(typeof error.detail === 'string' ? error.detail : 'Перевірте правильність введених даних');
   }
+  return res;
+}
 
-  return res.json();
+async function request(path, options = {}) {
+  const res = await send(path, options);
+  return res.status === 204 ? null : res.json();
+}
+
+/** A file behind auth (a stage photo): <img src> sends no auth header, so fetch it and show a blob URL. */
+async function requestBlob(path) {
+  const res = await send(path);
+  return res.blob();
 }
 
 export const api = {
@@ -98,4 +110,16 @@ export const api = {
         text, is_comment: isComment, reply_to_id: replyToId, mentioned_user_ids: mentionedUserIds,
       }),
     }),
+  postStagePhotos: (dealId, progressId, { files, text = '', replyToId = null, mentionedUserIds = [] }) => {
+    const form = new FormData();
+    files.forEach(file => form.append('photos', file));
+    form.append('text', text);
+    if (replyToId) form.append('reply_to_id', String(replyToId));
+    mentionedUserIds.forEach(id => form.append('mentioned_user_ids', String(id)));
+    return request(`/deals/${dealId}/stages/${progressId}/messages/photos`, { method: 'POST', body: form });
+  },
+
+  // Stage photos
+  getPhotoBlob: (photoId, thumb = false) => requestBlob(`/photos/${photoId}${thumb ? '/thumb' : ''}`),
+  deletePhoto: (photoId) => request(`/photos/${photoId}`, { method: 'DELETE' }),
 };
