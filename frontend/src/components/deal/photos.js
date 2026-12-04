@@ -34,12 +34,6 @@ export async function compressPhoto(file) {
   return new File([blob], name, { type: 'image/jpeg' });
 }
 
-/** What stands for a message's photos where there is no room for them (a quote). Mirrors the server. */
-export function photosLabel(count) {
-  if (count === 0) return 'Фото видалено';
-  return count === 1 ? 'Фото' : `Фото (${count})`;
-}
-
 // Blob URLs of photos already loaded, so polling and re-renders never download a photo twice.
 // Key: "<id>/thumb" or "<id>/full"; value: a promise of the URL.
 const cache = new Map();

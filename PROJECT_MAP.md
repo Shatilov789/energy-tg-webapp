@@ -52,9 +52,17 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
   - `backend/app/models/photo.py` — `StagePhoto`; `DealStageComment.photos` / `live_photos` / `is_hidden`
   - `backend/app/services/photo_files.py` — check and re-encode to JPEG (HEIC, no EXIF), thumbnail, files on disk (`settings.upload_dir`)
   - `backend/app/services/stage_photos.py` — serve / delete (sender or admin)
-  - `POST /api/deals/{id}/stages/{progress_id}/messages/photos` (multipart, in `stage_messages.py`); `backend/app/api/endpoints/photos.py` — `GET /api/photos/{id}`, `.../thumb`, `DELETE`
+  - `POST /api/deals/{id}/stages/{progress_id}/messages/files` (multipart: `photos` and/or `documents`, in `stage_messages.py`); `backend/app/api/endpoints/photos.py` — `GET /api/photos/{id}`, `.../thumb`, `POST .../download-link`, `DELETE`
   - `frontend/src/components/deal/photos.js` (compression, blob URLs behind auth), `PhotoGrid.jsx`, `PhotoViewer.jsx`, `PickedPhotos.jsx`
   - `backend/tests/test_stage_photos.py`
+- Stage chat documents (#46; kept as they came, type checked by content, deleted softly like photos):
+  - `backend/app/models/document.py` — `StageDocument`; `DealStageComment.documents` / `live_documents`
+  - `backend/app/services/document_files.py` — accepted types (`DOCUMENT_TYPES`) and their content checks, files on disk
+  - `backend/app/services/stage_documents.py` — find / delete (sender or admin)
+  - `backend/app/api/endpoints/documents.py` — `POST /api/documents/{id}/download-link`, `DELETE`
+  - `frontend/src/components/deal/documents.js`, `DocumentCard.jsx`, `PickedDocuments.jsx`, `AttachMenu.jsx` (paperclip menu), `ConfirmDeleteModal.jsx`
+  - `backend/tests/test_stage_documents.py`
+- Downloads to the device (photos and documents): `backend/app/services/download_links.py` (signed short-lived token, `APP_SECRET_KEY`), `backend/app/api/endpoints/files.py` — `GET /api/files/{token}` without auth; `frontend/src/components/deal/downloads.js` (Telegram `downloadFile` → `openLink` → plain link)
 
 ---
 

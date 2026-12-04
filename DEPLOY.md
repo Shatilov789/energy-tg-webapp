@@ -32,7 +32,7 @@
    git clone https://github.com/Shatilov789/energy-tg-webapp.git /opt/energy/production
    ```
 
-4. В каждой папке: `cp .env.deploy.example .env.deploy` и заполнить. Для боевой копии `APP_ENV=production`, `WEB_PORT=8080`.
+4. В каждой папке: `cp .env.deploy.example .env.deploy` и заполнить. Для боевой копии `APP_ENV=production`, `WEB_PORT=8080`. `APP_SECRET_KEY` — своя случайная строка для каждой копии (`openssl rand -hex 32`): им подписываются временные ссылки на скачивание файлов; боевая копия с ключом из примера или короче 32 символов не запустится.
 5. Прописать домены в `/etc/caddy/Caddyfile` по образцу `deploy/Caddyfile.example`, выполнить `sudo systemctl reload caddy`.
 6. Создать ключ только для деплоя: `ssh-keygen -t ed25519 -f deploy_key -N ""`, а `deploy_key.pub` добавить в `~deploy/.ssh/authorized_keys`.
 

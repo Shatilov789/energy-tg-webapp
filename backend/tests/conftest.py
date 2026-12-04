@@ -16,6 +16,7 @@ Dependencies:
 import asyncio
 import os
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # Must be set before the app is imported: tests sign in through the dev-only header.
 os.environ["APP_ENV"] = "development"
 
+from backend.app.core.config import settings  # noqa: E402
 from backend.app.db.base import Base  # noqa: E402
 from backend.app.db.session import get_db  # noqa: E402
 from backend.app.main import app  # noqa: E402
@@ -130,3 +132,10 @@ async def second_worker(db: AsyncSession) -> User:
     await db.commit()
     await db.refresh(user)
     return user
+
+
+@pytest.fixture
+def upload_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Stage chat files (photos, documents) go to a temporary folder."""
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    return tmp_path

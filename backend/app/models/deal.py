@@ -178,14 +178,24 @@ class DealStageComment(Base):
         back_populates="message", order_by="StagePhoto.id", cascade="all, delete-orphan"
     )
 
+    # Documents sent with the message, deleted ones included (see `live_documents`).
+    documents: Mapped[list["StageDocument"]] = relationship(
+        back_populates="message", order_by="StageDocument.id", cascade="all, delete-orphan"
+    )
+
     @property
     def live_photos(self) -> list["StagePhoto"]:
         return [photo for photo in self.photos if not photo.is_deleted]
 
     @property
+    def live_documents(self) -> list["StageDocument"]:
+        return [document for document in self.documents if not document.is_deleted]
+
+    @property
     def is_hidden(self) -> bool:
-        """A photo-only message whose every photo was deleted: it disappears from the chat."""
-        return not self.comment_text and bool(self.photos) and not self.live_photos
+        """A message without text whose every file was deleted: it disappears from the chat."""
+        has_files = bool(self.photos or self.documents)
+        return not self.comment_text and has_files and not (self.live_photos or self.live_documents)
 
     def __repr__(self) -> str:
         return f"<DealStageComment {self.id} progress={self.deal_stage_progress_id}>"

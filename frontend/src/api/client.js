@@ -110,16 +110,23 @@ export const api = {
         text, is_comment: isComment, reply_to_id: replyToId, mentioned_user_ids: mentionedUserIds,
       }),
     }),
-  postStagePhotos: (dealId, progressId, { files, text = '', replyToId = null, mentionedUserIds = [] }) => {
+  // A chat message with files: photos (already shrunk) and/or documents (sent as they are).
+  postStageFiles: (dealId, progressId, {
+    photos = [], documents = [], text = '', replyToId = null, mentionedUserIds = [],
+  }) => {
     const form = new FormData();
-    files.forEach(file => form.append('photos', file));
+    photos.forEach(file => form.append('photos', file));
+    documents.forEach(file => form.append('documents', file));
     form.append('text', text);
     if (replyToId) form.append('reply_to_id', String(replyToId));
     mentionedUserIds.forEach(id => form.append('mentioned_user_ids', String(id)));
-    return request(`/deals/${dealId}/stages/${progressId}/messages/photos`, { method: 'POST', body: form });
+    return request(`/deals/${dealId}/stages/${progressId}/messages/files`, { method: 'POST', body: form });
   },
 
-  // Stage photos
+  // Stage photos and documents
   getPhotoBlob: (photoId, thumb = false) => requestBlob(`/photos/${photoId}${thumb ? '/thumb' : ''}`),
   deletePhoto: (photoId) => request(`/photos/${photoId}`, { method: 'DELETE' }),
+  deleteDocument: (documentId) => request(`/documents/${documentId}`, { method: 'DELETE' }),
+  // A short-lived link usable without auth headers: { url, file_name }. kind: 'photos' | 'documents'.
+  getDownloadLink: (kind, fileId) => request(`/${kind}/${fileId}/download-link`, { method: 'POST' }),
 };

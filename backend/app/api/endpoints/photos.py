@@ -8,11 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.api.endpoints.files import link_to, photo_file_name
 from backend.app.core.security import get_current_user
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.error import RESPONSES_CRUD
+from backend.app.schemas.stage_message import DownloadLink
 from backend.app.services import photo_files, stage_photos
+from backend.app.services.download_links import FileKind
 
 router = APIRouter(prefix="/photos", tags=["stage photos"])
 
@@ -34,6 +37,18 @@ async def get_photo_thumb(
 ):
     """The thumbnail, JPEG."""
     return await _file(db, photo_id, "thumbs")
+
+
+@router.post("/{photo_id}/download-link", response_model=DownloadLink, responses=RESPONSES_CRUD)
+async def get_photo_link(
+    photo_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """A short-lived link to download the photo (Telegram downloads, a plain browser)."""
+    try:
+        photo = await stage_photos.get_live_photo(db, photo_id)
+    except stage_photos.PhotoNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_FOUND) from exc
+    return link_to(FileKind.PHOTO, photo.id, current_user, photo_file_name(photo.id))
 
 
 @router.delete("/{photo_id}", status_code=status.HTTP_204_NO_CONTENT, responses=RESPONSES_CRUD)

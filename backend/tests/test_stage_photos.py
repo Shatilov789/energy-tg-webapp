@@ -22,12 +22,6 @@ ORIENTATION = 0x0112
 GPS_INFO = 0x8825
 
 
-@pytest.fixture
-def upload_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
-    return tmp_path
-
-
 def _jpeg(width: int = 320, height: int = 200, exif: Image.Exif | None = None) -> bytes:
     buffer = BytesIO()
     Image.new("RGB", (width, height), "orange").save(buffer, "JPEG", exif=exif or Image.Exif())
@@ -46,7 +40,7 @@ def _files(*photos: bytes) -> list[tuple[str, tuple[str, bytes, str]]]:
 
 async def _send_photos(client: AsyncClient, user: User, deal_id: int, progress_id: int, *photos: bytes, **form):
     return await client.post(
-        f"{_url(deal_id, progress_id)}/photos", files=_files(*photos), data=form, headers=_auth(user)
+        f"{_url(deal_id, progress_id)}/files", files=_files(*photos), data=form, headers=_auth(user)
     )
 
 
@@ -139,7 +133,7 @@ async def test_rejects_non_photos_and_limits(
     assert long_caption.status_code == 422
 
     no_photos = await client.post(
-        f"{_url(deal_id, progress_id)}/photos", data={"text": "без фото"}, headers=_auth(worker_user)
+        f"{_url(deal_id, progress_id)}/files", data={"text": "без фото"}, headers=_auth(worker_user)
     )
     assert no_photos.status_code == 422
 
@@ -159,7 +153,7 @@ async def test_photos_need_sign_in(client: AsyncClient, worker_user: User):
     assert (await client.get(f"/api/photos/{photo_id}")).status_code == 401
     assert (await client.get(f"/api/photos/{photo_id}/thumb")).status_code == 401
     assert (await client.delete(f"/api/photos/{photo_id}")).status_code == 401
-    assert (await client.post(f"{_url(deal_id, progress_id)}/photos", files=_files(_jpeg()))).status_code == 401
+    assert (await client.post(f"{_url(deal_id, progress_id)}/files", files=_files(_jpeg()))).status_code == 401
 
 
 async def test_only_sender_or_admin_deletes(
@@ -234,7 +228,7 @@ async def test_photo_reply_and_mention_notify(
     original = (await _post(client, worker_user, deal_id, progress_id, "Покажіть щит")).json()
 
     response = await client.post(
-        f"{_url(deal_id, progress_id)}/photos",
+        f"{_url(deal_id, progress_id)}/files",
         files=_files(_jpeg()),
         data={"reply_to_id": str(original["id"]), "mentioned_user_ids": [str(admin_user.id)]},
         headers=_auth(second_worker),

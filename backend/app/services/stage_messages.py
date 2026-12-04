@@ -5,8 +5,8 @@ Any active worker may read and write, on the current stage and on completed ones
 A reply quotes a message of the same thread and notifies that message's author.
 An @ mention notifies each mentioned user; one person gets one notification per message
 (a reply wins over a mention), and nobody is notified about their own message.
-A message may carry photos (then its text may be empty); a photo-only message whose photos were
-all deleted disappears from the thread.
+A message may carry photos and documents (then its text may be empty); a message without text whose
+files were all deleted disappears from the thread.
 """
 
 from sqlalchemy import select
@@ -14,10 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.app.models.deal import DealStageComment, DealStageProgress
+from backend.app.models.document import StageDocument
 from backend.app.models.notification import NotificationType
 from backend.app.models.photo import StagePhoto
 from backend.app.models.user import User
-from backend.app.services import photo_files
+from backend.app.services import document_files, photo_files
 from backend.app.services.notifications import notify
 
 # How much of a reply goes into the notification.
@@ -27,8 +28,10 @@ _WITH_AUTHORS = (
     selectinload(DealStageComment.author),
     selectinload(DealStageComment.reply_to).selectinload(DealStageComment.author),
     selectinload(DealStageComment.reply_to).selectinload(DealStageComment.photos),
+    selectinload(DealStageComment.reply_to).selectinload(DealStageComment.documents),
     selectinload(DealStageComment.mentioned_users),
     selectinload(DealStageComment.photos),
+    selectinload(DealStageComment.documents),
 )
 
 
@@ -76,15 +79,18 @@ async def add_message(
     reply_to_id: int | None = None,
     mentioned_user_ids: list[int] | None = None,
     photos: list[photo_files.PreparedPhoto] | None = None,
+    documents: list[document_files.PreparedDocument] | None = None,
 ) -> DealStageComment:
     """Save a message (or a stage comment) from `author` under a stage visit, with its author loaded.
 
-    `photos` are already checked (photo_files.prepare_photo); their files are written here.
+    `photos` and `documents` are already checked (photo_files.prepare_photo,
+    document_files.prepare_document); their files are written here.
     """
     visit = await _get_visit(db, deal_id=deal_id, progress_id=progress_id)
     target = await _get_reply_target(db, progress_id=progress_id, message_id=reply_to_id) if reply_to_id else None
     mentioned = await _get_mentioned_users(db, mentioned_user_ids or [])
     photo_rows = _store_photos(author, photos or [])
+    document_rows = _store_documents(author, documents or [])
 
     message = DealStageComment(
         deal_stage_progress_id=progress_id,
@@ -94,6 +100,7 @@ async def add_message(
         reply_to_id=target.id if target else None,
         mentioned_users=mentioned,
         photos=photo_rows,
+        documents=document_rows,
     )
     db.add(message)
     try:
@@ -101,6 +108,8 @@ async def add_message(
     except Exception:
         for row in photo_rows:
             photo_files.remove_files(row.file_key)
+        for row in document_rows:
+            document_files.remove_file(row.file_key, row.extension)
         raise
 
     notified = {author.id}
@@ -140,14 +149,44 @@ def _store_photos(author: User, photos: list[photo_files.PreparedPhoto]) -> list
     return rows
 
 
+def _store_documents(author: User, documents: list[document_files.PreparedDocument]) -> list[StageDocument]:
+    """Write the files and build their rows; like _store_photos."""
+    rows = []
+    for document in documents:
+        key = document_files.new_key()
+        document_files.save_file(key, document)
+        rows.append(
+            StageDocument(
+                uploaded_by_id=author.id,
+                file_key=key,
+                file_name=document.file_name,
+                extension=document.extension,
+                size_bytes=len(document.data),
+            )
+        )
+    return rows
+
+
 def message_preview(message: DealStageComment) -> str:
-    """The text of a message, or what stands for it when it is photos only."""
+    """The text of a message, or what stands for it when it is files only. The web app mirrors it."""
     if message.comment_text:
         return message.comment_text
-    count = len(message.live_photos)
-    if count == 0:
-        return "Фото видалено" if message.photos else ""
-    return "Фото" if count == 1 else f"Фото ({count})"
+    photos, documents = message.live_photos, message.live_documents
+    parts = []
+    if photos:
+        parts.append("Фото" if len(photos) == 1 else f"Фото ({len(photos)})")
+    if documents:
+        parts.append(f"Документ: {documents[0].file_name}" if len(documents) == 1 else f"Документи ({len(documents)})")
+    if parts:
+        return " · ".join(parts)
+    # Every file is deleted.
+    if message.photos and message.documents:
+        return "Файли видалено"
+    if message.photos:
+        return "Фото видалено"
+    if message.documents:
+        return "Документ видалено" if len(message.documents) == 1 else "Документи видалено"
+    return ""
 
 
 async def _get_visit(db: AsyncSession, *, deal_id: int, progress_id: int) -> DealStageProgress:
@@ -170,7 +209,11 @@ async def _get_reply_target(db: AsyncSession, *, progress_id: int, message_id: i
             DealStageComment.deal_stage_progress_id == progress_id,
             DealStageComment.is_system_event.is_(False),
         )
-        .options(selectinload(DealStageComment.author), selectinload(DealStageComment.photos))
+        .options(
+            selectinload(DealStageComment.author),
+            selectinload(DealStageComment.photos),
+            selectinload(DealStageComment.documents),
+        )
     )
     target = result.scalar_one_or_none()
     if target is None or target.is_hidden:

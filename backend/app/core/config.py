@@ -2,6 +2,9 @@
 
 from pydantic_settings import BaseSettings
 
+# The example values from .env.example and .env.deploy.example.
+_PLACEHOLDER_KEYS = {"change-me", "change-me-in-production"}
+
 
 class Settings(BaseSettings):
     # Fails safe: the dev auth bypass stays off unless development is requested explicitly.
@@ -39,6 +42,11 @@ class Settings(BaseSettings):
     # The app shrinks a phone photo before sending (~1600 px); the server caps whatever arrives.
     photo_max_side: int = 2560
     photo_thumb_side: int = 400
+    # Stage documents, kept as they came (#46). Also a first guess.
+    max_documents_per_message: int = 10
+    max_document_mb: int = 20
+    # How long a download link stays valid: enough for Telegram to fetch the file, too short to pass around.
+    download_link_seconds: int = 300
 
     # extra="ignore": the shared .env also carries variables meant for other containers (POSTGRES_*).
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
@@ -52,6 +60,9 @@ class Settings(BaseSettings):
         # yet the stack would still report healthy. Fail the start instead.
         if self.app_env == "production" and not self.telegram_bot_token:
             raise RuntimeError("TELEGRAM_BOT_TOKEN is required when APP_ENV=production")
+        # The key signs download links: a known or short one would let anyone forge them.
+        if self.app_env == "production" and (self.app_secret_key in _PLACEHOLDER_KEYS or len(self.app_secret_key) < 32):
+            raise RuntimeError("APP_SECRET_KEY must be a random string of 32+ characters when APP_ENV=production")
 
     @property
     def is_development(self) -> bool:

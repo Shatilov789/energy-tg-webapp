@@ -46,13 +46,31 @@ class MessagePhoto(BaseModel):
     uploaded_by_id: int
 
 
+class MessageDocument(BaseModel):
+    """A document of a message; it is downloaded through a link (POST /api/documents/{id}/download-link)."""
+
+    id: int
+    file_name: str
+    extension: str
+    size_bytes: int
+    uploaded_by_id: int
+
+
+class DownloadLink(BaseModel):
+    """A short-lived link to a file, usable without the auth header (Telegram downloads, browsers)."""
+
+    url: str
+    file_name: str
+
+
 class StageMessageResponse(BaseModel):
     id: int
     author: MessageAuthor | None
-    # Empty for a message that is photos only.
+    # Empty for a message that is files only.
     text: str
     is_comment: bool
     created_at: datetime
     reply_to: MessageQuote | None = None
     mentions: list[MessageAuthor] = []
     photos: list[MessagePhoto] = []
+    documents: list[MessageDocument] = []

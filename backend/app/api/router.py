@@ -7,6 +7,8 @@ from backend.app.api.endpoints import (
     auth,
     deadline_admin,
     deals,
+    documents,
+    files,
     notifications,
     photos,
     stage_messages,
@@ -23,3 +25,5 @@ api_router.include_router(users.router)
 api_router.include_router(deals.router)
 api_router.include_router(stage_messages.router)
 api_router.include_router(photos.router)
+api_router.include_router(documents.router)
+api_router.include_router(files.router)

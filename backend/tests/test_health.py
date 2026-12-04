@@ -28,4 +28,21 @@ def test_production_requires_bot_token():
     with pytest.raises(RuntimeError, match="TELEGRAM_BOT_TOKEN"):
         production.check_api_runtime()
     Settings(_env_file=None, app_env="staging", telegram_bot_token="").check_api_runtime()
-    Settings(_env_file=None, app_env="production", telegram_bot_token="123:abc").check_api_runtime()
+    Settings(
+        _env_file=None, app_env="production", telegram_bot_token="123:abc", app_secret_key=_KEY
+    ).check_api_runtime()
+
+
+_KEY = "x" * 32
+
+
+def test_production_requires_real_secret_key():
+    """The key signs download links: production refuses the example values and short keys."""
+    from backend.app.core.config import Settings
+
+    for key in ("change-me", "change-me-in-production", "short-key"):
+        settings = Settings(_env_file=None, app_env="production", telegram_bot_token="123:abc", app_secret_key=key)
+        with pytest.raises(RuntimeError, match="APP_SECRET_KEY"):
+            settings.check_api_runtime()
+    # Staging (the test stack, CI) may keep the example value.
+    Settings(_env_file=None, app_env="staging", app_secret_key="change-me").check_api_runtime()

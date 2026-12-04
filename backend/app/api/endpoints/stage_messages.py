@@ -15,12 +15,13 @@ from backend.app.schemas.stage_message import (
     MESSAGE_MAX_LENGTH,
     QUOTE_LENGTH,
     MessageAuthor,
+    MessageDocument,
     MessagePhoto,
     MessageQuote,
     StageMessageCreate,
     StageMessageResponse,
 )
-from backend.app.services import photo_files, stage_messages
+from backend.app.services import document_files, photo_files, stage_messages
 
 router = APIRouter(prefix="/deals/{deal_id}/stages/{progress_id}/messages", tags=["stage messages"])
 
@@ -30,6 +31,8 @@ _MENTION_NOT_FOUND = "Згаданого працівника не знайде�
 _TEXT_TOO_LONG = f"Текст задовгий: до {MESSAGE_MAX_LENGTH} символів"
 _TOO_MANY_MENTIONS = f"Не більше {MAX_MENTIONS} згадок в одному повідомленні"
 _INVALID_PHOTO = "Файл не схожий на фото: підходять JPG, PNG і HEIC"
+_NO_FILES = "Додайте хоча б одне фото або документ"
+_DOCUMENT_TYPES = ", ".join(ext.upper() for ext in document_files.DOCUMENT_TYPES)
 
 
 @router.get("", response_model=list[StageMessageResponse], responses=RESPONSES_CRUD)
@@ -73,31 +76,43 @@ async def create_stage_message(
 
 
 @router.post(
-    "/photos", response_model=StageMessageResponse, status_code=status.HTTP_201_CREATED, responses=RESPONSES_CRUD
+    "/files", response_model=StageMessageResponse, status_code=status.HTTP_201_CREATED, responses=RESPONSES_CRUD
 )
-async def create_photo_message(
+async def create_file_message(
     deal_id: int,
     progress_id: int,
-    photos: list[UploadFile] = File(..., description="JPG, PNG or HEIC; see settings for the limits"),
+    photos: list[UploadFile] = File(default=[], description="JPG, PNG or HEIC; see settings for the limits"),
+    documents: list[UploadFile] = File(default=[], description="PDF, Office, OpenDocument, RTF, TXT, CSV or ZIP"),
     text: str = Form(default="", description="Optional caption"),
     reply_to_id: int | None = Form(default=None),
     mentioned_user_ids: list[int] = Form(default=[]),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Post a chat message with photos (multipart form). Replies and @ mentions work as for text."""
+    """Post a chat message with photos and/or documents (multipart form).
+
+    Replies and @ mentions work as for text. Photos are re-encoded; documents are kept as they came.
+    """
     caption = text.strip()
     if len(caption) > MESSAGE_MAX_LENGTH:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _TEXT_TOO_LONG)
     if len(mentioned_user_ids) > MAX_MENTIONS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _TOO_MANY_MENTIONS)
-    if not 1 <= len(photos) <= settings.max_photos_per_message:
+    if not photos and not documents:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _NO_FILES)
+    if len(photos) > settings.max_photos_per_message:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Можна надіслати від 1 до {settings.max_photos_per_message} фото за раз",
+            f"Не більше {settings.max_photos_per_message} фото в одному повідомленні",
+        )
+    if len(documents) > settings.max_documents_per_message:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Не більше {settings.max_documents_per_message} документів в одному повідомленні",
         )
 
-    prepared = [await _prepare(upload) for upload in photos]
+    prepared_photos = [await _prepare_photo(upload) for upload in photos]
+    prepared_documents = [await _prepare_document(upload) for upload in documents]
     return await _add_message(
         db,
         deal_id=deal_id,
@@ -106,11 +121,12 @@ async def create_photo_message(
         text=caption,
         reply_to_id=reply_to_id,
         mentioned_user_ids=mentioned_user_ids,
-        photos=prepared,
+        photos=prepared_photos,
+        documents=prepared_documents,
     )
 
 
-async def _prepare(upload: UploadFile) -> photo_files.PreparedPhoto:
+async def _prepare_photo(upload: UploadFile) -> photo_files.PreparedPhoto:
     # One byte past the limit is enough to know the file is too big, without reading all of it.
     raw = await upload.read(photo_files.max_photo_bytes() + 1)
     try:
@@ -121,6 +137,22 @@ async def _prepare(upload: UploadFile) -> photo_files.PreparedPhoto:
         ) from exc
     except photo_files.InvalidPhoto as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _INVALID_PHOTO) from exc
+
+
+async def _prepare_document(upload: UploadFile) -> document_files.PreparedDocument:
+    raw = await upload.read(document_files.max_document_bytes() + 1)
+    try:
+        return await run_in_threadpool(document_files.prepare_document, raw, upload.filename)
+    except document_files.DocumentTooLarge as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Документ «{document_files.clean_file_name(upload.filename)}» завеликий: до {settings.max_document_mb} МБ",
+        ) from exc
+    except document_files.InvalidDocument as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Цей тип файлу не підтримується: «{exc.args[0]}». Підходять {_DOCUMENT_TYPES}",
+        ) from exc
 
 
 async def _add_message(db: AsyncSession, **fields) -> StageMessageResponse:
@@ -161,5 +193,15 @@ def _to_response(message: DealStageComment) -> StageMessageResponse:
         photos=[
             MessagePhoto(id=p.id, width=p.width, height=p.height, uploaded_by_id=p.uploaded_by_id)
             for p in message.live_photos
+        ],
+        documents=[
+            MessageDocument(
+                id=d.id,
+                file_name=d.file_name,
+                extension=d.extension,
+                size_bytes=d.size_bytes,
+                uploaded_by_id=d.uploaded_by_id,
+            )
+            for d in message.live_documents
         ],
     )

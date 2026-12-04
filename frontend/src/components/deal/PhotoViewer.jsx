@@ -1,45 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconChevronLeft, IconChevronRight, IconTrash, IconX } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconDownload, IconTrash, IconX } from '@tabler/icons-react';
 import { useHorizontalSwipe } from '../../hooks/useHorizontalSwipe';
+import ConfirmDeleteModal from './ConfirmDeleteModal';
 import { usePhotoUrl } from './photos';
-
-function ConfirmDelete({ onCancel, onConfirm }) {
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState(null);
-  const pressStartedOnBackdrop = useRef(false);
-
-  async function confirm() {
-    setDeleting(true);
-    setError(null);
-    try {
-      await onConfirm();
-    } catch (err) {
-      setError(err.message);
-      setDeleting(false);
-    }
-  }
-
-  return (
-    <div
-      className="comment-overlay photo-viewer-confirm"
-      onMouseDown={e => { pressStartedOnBackdrop.current = e.target === e.currentTarget; }}
-      onClick={e => { if (pressStartedOnBackdrop.current && e.target === e.currentTarget) onCancel(); }}
-    >
-      <div className="comment-modal">
-        <h3>Видалити фото?</h3>
-        <div className="deadline-hint">Фото зникне з переписки для всіх</div>
-        {error && <div className="chat-note chat-note--error photo-viewer-error">{error}</div>}
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button className="btn-s" style={{ flex: 1 }} onClick={onCancel}>Скасувати</button>
-          <button className="btn-p btn-p--danger" style={{ flex: 1 }} onClick={confirm} disabled={deleting}>
-            {deleting ? 'Видалення...' : 'Видалити'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ViewerImage({ photo }) {
   const full = usePhotoUrl(photo.id);
@@ -52,12 +16,14 @@ function ViewerImage({ photo }) {
 
 /**
  * The photos of one message on the whole screen: swipe or arrows between them, Esc closes.
- * canDelete(photo) shows the bin; onDelete(photo) deletes it (the parent updates `photos`).
- * Rendered into <body> so no chat or page styles clip it.
+ * onDownload(photo) saves it to the device; canDelete(photo) shows the bin; onDelete(photo) deletes it
+ * (the parent updates `photos`). Rendered into <body> so no chat or page styles clip it.
  */
-export default function PhotoViewer({ photos, startIndex = 0, caption, canDelete, onDelete, onClose }) {
+export default function PhotoViewer({ photos, startIndex = 0, caption, onDownload, canDelete, onDelete, onClose }) {
   const [index, setIndex] = useState(startIndex);
   const [confirming, setConfirming] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(null);
   const bindSwipe = useHorizontalSwipe();
   const count = photos.length;
   const current = photos[Math.min(index, count - 1)];
@@ -90,6 +56,18 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, canDelete
     setIndex(i => Math.max(0, Math.min(i, count - 2)));
   }
 
+  async function downloadCurrent() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      await onDownload(current);
+    } catch (err) {
+      setDownloadError(err.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   const swipe = count > 1 ? bindSwipe(() => go(-1), () => go(1)) : {};
 
   return createPortal(
@@ -101,6 +79,14 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, canDelete
     >
       <div className="photo-viewer-top">
         <span className="photo-viewer-count">{count > 1 ? `${Math.min(index, count - 1) + 1} / ${count}` : ''}</span>
+        <button
+          className="photo-viewer-btn"
+          onClick={downloadCurrent}
+          disabled={downloading}
+          aria-label="Завантажити фото"
+        >
+          <IconDownload size={22} />
+        </button>
         {canDelete(current) && (
           <button className="photo-viewer-btn" onClick={() => setConfirming(true)} aria-label="Видалити фото">
             <IconTrash size={22} />
@@ -125,9 +111,18 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, canDelete
         )}
       </div>
 
-      {caption && <div className="photo-viewer-caption">{caption}</div>}
+      {downloadError
+        ? <div className="photo-viewer-caption photo-viewer-caption--error">{downloadError}</div>
+        : caption && <div className="photo-viewer-caption">{caption}</div>}
 
-      {confirming && <ConfirmDelete onCancel={() => setConfirming(false)} onConfirm={deleteCurrent} />}
+      {confirming && (
+        <ConfirmDeleteModal
+          title="Видалити фото?"
+          hint="Фото зникне з переписки для всіх"
+          onCancel={() => setConfirming(false)}
+          onConfirm={deleteCurrent}
+        />
+      )}
     </div>,
     document.body,
   );
