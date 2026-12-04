@@ -28,6 +28,8 @@ services:
   backend:
     build:
       context: ./backend
+      # The last stage is dev (tests, linters); production runs the runtime stage.
+      target: runtime
     restart: unless-stopped
     logging: *default-logging
     environment:

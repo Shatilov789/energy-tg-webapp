@@ -90,7 +90,8 @@ A notification points at an object (`deal_id`) and optionally a stage visit (`pr
 ## 5. Infrastructure
 
 - `docker-compose.yml` (local), `docker-compose.deploy.yml` (server), `DEPLOY.md`
-- `backend/Dockerfile`, `frontend/Dockerfile`
+- `backend/Dockerfile` — stages `build` → `runtime` (production: no compilers, user `app`, HEALTHCHECK) → `dev` (+ tests and linters, local compose); `frontend/Dockerfile`
+- `backend/requirements.txt` (production) and `backend/requirements-dev.txt` (+ pytest, ruff, black, aiosqlite; CI)
 - `backend/app/db/` — engine, session, `Base`, `SoftDeleteMixin`
 - `backend/alembic/versions/` — migrations (`0003` dropped the old questionnaire section)
 - `backend/app/services/bot.py` — Telegram bot: `/start`, access requests, `/myid`, pushes

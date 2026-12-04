@@ -1,0 +1,13 @@
+# Kept out of the image: tests, caches, local databases and secrets.
+tests/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.db
+.env
+.env.*
+Dockerfile
+.dockerignore

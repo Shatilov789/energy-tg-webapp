@@ -58,7 +58,8 @@ energytgwebapp/
 │   │       ├── base.py          # DeclarativeBase
 │   │       └── session.py       # Async session factory
 │   ├── alembic/                 # DB migrations
-│   ├── requirements.txt
+│   ├── requirements.txt     # Production packages
+│   ├── requirements-dev.txt # + tests and linters
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
