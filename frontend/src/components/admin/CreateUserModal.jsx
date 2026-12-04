@@ -5,7 +5,7 @@ const TEXT_FIELDS = [
   { name: 'telegram_id', label: 'Telegram ID *', type: 'number', placeholder: '123456789' },
   { name: 'first_name', label: 'Імʼя *', type: 'text', placeholder: 'Іван' },
   { name: 'last_name', label: 'Прізвище', type: 'text', placeholder: 'Петренко' },
-  { name: 'username', label: 'Username', type: 'text', placeholder: 'ivanpetrov' },
+  { name: 'username', label: 'Нікнейм у Telegram', type: 'text', placeholder: 'ivanpetrov' },
 ];
 
 const ROLES = [

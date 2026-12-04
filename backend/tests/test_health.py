@@ -46,3 +46,24 @@ def test_production_requires_real_secret_key():
             settings.check_api_runtime()
     # Staging (the test stack, CI) may keep the example value.
     Settings(_env_file=None, app_env="staging", app_secret_key="change-me").check_api_runtime()
+
+
+@pytest.mark.asyncio
+async def test_framework_errors_are_ukrainian(client: AsyncClient):
+    """An unknown route or a wrong method answers in Ukrainian, not with Starlette's English phrase."""
+    missing = await client.get("/api/no-such-route")
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Не знайдено"}
+
+    wrong_method = await client.delete("/health")
+    assert wrong_method.status_code == 405
+    assert wrong_method.json() == {"detail": "Цей метод не підтримується"}
+    assert "allow" in wrong_method.headers
+
+
+def test_own_error_texts_stay():
+    """Our own error texts pass through untouched."""
+    from backend.app.api.errors import ukrainian_detail
+
+    assert ukrainian_detail(404, "Обʼєкт не знайдено") == "Обʼєкт не знайдено"
+    assert ukrainian_detail(599, "Network Connect Timeout") == "Network Connect Timeout"

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.app.api.errors import install_error_handlers
 from backend.app.api.router import api_router
 from backend.app.core.config import settings
 from backend.app.db.base import Base
@@ -72,6 +73,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+install_error_handlers(app)
 app.include_router(api_router)
 
 

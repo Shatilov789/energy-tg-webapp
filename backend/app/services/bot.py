@@ -31,6 +31,11 @@ def _open_webapp_markup(path: str = "") -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([[InlineKeyboardButton("Відкрити Energy CRM →", web_app=WebAppInfo(url=url))]])
 
 
+def _handle(username: str | None) -> str:
+    """@username, or a dash when the person has none."""
+    return f"@{username}" if username else "—"
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /start: show a registered user the login button, offer a new user an access request."""
     user = update.effective_user
@@ -51,10 +56,10 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"👋 Ласкаво просимо в Energy CRM!\n\n"
         f"📋 Ваші дані:\n"
         f"• Telegram ID: {user.id}\n"
-        f"• Ім'я: {user.first_name}\n"
+        f"• Імʼя: {user.first_name}\n"
         f"• Прізвище: {user.last_name or '—'}\n"
-        f"• Username: @{user.username}\n\n"
-        f"Ви ще не маєте доступу. Натисніть кнопку щоб запросити його в адміністратора.",
+        f"• Username: {_handle(user.username)}\n\n"
+        f"Ви ще не маєте доступу. Натисніть кнопку, щоб запросити його в адміністратора.",
         reply_markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔑 Запросити доступ", callback_data="request_access")]]
         ),
@@ -87,8 +92,8 @@ async def on_request_access(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             text=(
                 f"🆕 Запит на доступ!\n\n"
                 f"• Telegram ID: {user.id}\n"
-                f"• Ім'я: {user.first_name} {user.last_name or ''}\n"
-                f"• Username: @{user.username}"
+                f"• Імʼя: {user.first_name} {user.last_name or ''}\n"
+                f"• Username: {_handle(user.username)}"
             ),
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton("✅ Дозволити доступ", callback_data=f"grant_access:{user.id}")]]

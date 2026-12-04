@@ -36,10 +36,10 @@ STAGES: list[StageRow] = [
     ("22", "assign_responsible_engineer", "Призначення відповідального інженера", "КПМВ", False),
     ("23", "client_needs_intake", "Збір вхідних даних (визначення потреби клієнта)", "Інженер", False),
     ("24", "data_sufficient_client_intake", "Достатньо даних? (після інтейку)", "Інженер", True),
-    ("26", "inspection_help_needed", "Допомога в обстеженні об'єкта?", "Інженер", True),
-    ("27", "site_visit", "Виїзд на об'єкт", "Інженер", False),
+    ("26", "inspection_help_needed", "Допомога в обстеженні обʼєкта?", "Інженер", True),
+    ("27", "site_visit", "Виїзд на обʼєкт", "Інженер", False),
     ("27b", "remote_inspection", "Онлайн обстеження", "Інженер", False),
-    ("28", "site_inspection", "Обстеження об'єкта", "Інженер", False),
+    ("28", "site_inspection", "Обстеження обʼєкта", "Інженер", False),
     ("29", "data_sufficient_post_inspection", "Достатньо даних? (після обстеження)", "Інженер", True),
     ("30", "work_stages_definition", "Визначення етапів робіт", "Інженер", False),
     ("31", "design_needed_check", "Потрібне проєктування?", "Інженер", True),
@@ -68,11 +68,11 @@ STAGES: list[StageRow] = [
         "Інженер",
         False,
     ),
-    ("40b", "object_complexity_assessment", "Визначення складності об'єкта", "КПМВ", False),
+    ("40b", "object_complexity_assessment", "Визначення складності обʼєкта", "КПМВ", False),
     ("40c", "complexity_approval", "Складність погоджено?", "СЕО", True),
-    ("41", "margin_determination", "Визначення маржинальності об'єкта", "Фінансист", False),
-    ("42", "object_price_approval", "Погодження вартості об'єкта (маржа, бюджет, умови оплати)", "Фінансист", False),
-    ("43", "object_feasibility_approval", "Погодження об'єкту (строки, ресурси, тех. реалістичність)", "КПМВ", False),
+    ("41", "margin_determination", "Визначення маржинальності обʼєкта", "Фінансист", False),
+    ("42", "object_price_approval", "Погодження вартості обʼєкта (маржа, бюджет, умови оплати)", "Фінансист", False),
+    ("43", "object_feasibility_approval", "Погодження обʼєкту (строки, ресурси, тех. реалістичність)", "КПМВ", False),
     ("44", "project_acceptance_check", "Беремо?", "КПМВ", True),
     ("44b", "project_rejection_explanation", "Пояснити, чому не беремо в роботу", "КПМВ", False),
     ("45", "advance_invoice", "Рахунок на аванс", "Бухгалтерія", False),
@@ -83,8 +83,8 @@ STAGES: list[StageRow] = [
     ("49b", "procurement", "Закупівля", "Менеджер з постачання", False),
     ("49c", "goods_receipt", "Прийом товару", "Завсклад", False),
     ("51", "supply_planning", "Планування", "КПМВ", False),
-    ("52", "materials_to_site_warehouse", "Переміщення матеріалів на склад об'єкта", "Інженер", False),
-    ("53", "site_readiness_check", "Перевірка готовності об'єкта", "PM", False),
+    ("52", "materials_to_site_warehouse", "Переміщення матеріалів на склад обʼєкта", "Інженер", False),
+    ("53", "site_readiness_check", "Перевірка готовності обʼєкта", "PM", False),
     ("54", "materials_picking", "Відбирання матеріалів на складі і підготовка до видачі", "Завсклад", False),
     (
         "55",
@@ -96,7 +96,7 @@ STAGES: list[StageRow] = [
     (
         "56",
         "installation_execution",
-        "Завантажити в машину. Виїзд та реалізація об'єкта. Заповнення документів",
+        "Завантажити в машину. Виїзд та реалізація обʼєкта. Заповнення документів",
         "Майстер (бригадир)",
         False,
     ),
@@ -109,8 +109,8 @@ STAGES: list[StageRow] = [
     ("62b", "rework", "Доопрацювання", "Майстер (бригадир)", False),
     ("63", "checklist_review", "Чек-лист", "Майстер (бригадир)", False),
     ("64", "commissioning_and_internal_audit", "Пуско-налагоджувальні роботи. Внутрішній аудит", "Інженер", False),
-    ("65", "object_ready_for_handover_check", "Об'єкт готовий до здачі?", "Інженер", True),
-    ("66", "physical_handover", "Фізична здача об'єкта клієнту", "Інженер", False),
+    ("65", "object_ready_for_handover_check", "Обʼєкт готовий до здачі?", "Інженер", True),
+    ("66", "physical_handover", "Фізична здача обʼєкта клієнту", "Інженер", False),
     ("67", "leftover_materials_after_install", "Є залишки матеріалів? (після монтажу)", "Майстер (бригадир)", True),
     (
         "67b",
@@ -133,7 +133,7 @@ STAGES: list[StageRow] = [
 # schedule_inspection is a mode choice (граф: yes→remote_inspection, no→site_visit),
 # not "Так/Ні", so generic Да/Нет buttons were meaningless there.
 DECISION_LABELS: dict[str, tuple[str, str]] = {
-    "schedule_inspection": ("Онлайн", "Виїзд на об'єкт"),
+    "schedule_inspection": ("Онлайн", "Виїзд на обʼєкт"),
 }
 
 TRANSITIONS: dict[str, dict] = {

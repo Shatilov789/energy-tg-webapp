@@ -20,7 +20,7 @@ class NotificationType(str, enum.Enum):
     STAGE_MENTION = "stage_mention"
 
 
-# Kinds that ask for an action: they stay unread (in В«РђРєС‚РёРІРЅС–В») until the action is taken,
+# Kinds that ask for an action: they stay unread (in «Активні») until the action is taken,
 # whatever the user opens or marks; the service that takes it marks them read (see resolve_action).
 ACTION_TYPES: frozenset[NotificationType] = frozenset({NotificationType.DEADLINE_REQUEST})
 
