@@ -3,7 +3,7 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$ROOT/.deploy"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 mkdir -p "$STATE"
 
 # One deploy or rollback of a stack at a time.
