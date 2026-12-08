@@ -968,6 +968,7 @@ textarea, input, button, select {
 
 .chat-note { font-size: 11px; color: var(--mu2); padding: 0 12px 8px; text-align: right; }
 .chat-note--error { color: var(--err); text-align: left; }
+.chat-note--notice { font-size: 13px; font-weight: 600; color: var(--tx); text-align: left; }
 
 /* Stage photos (DESIGN.md «Фото в переписці»): paperclip, picked strip, grid in a bubble, viewer */
 .chat-attach {
@@ -1213,6 +1214,7 @@ textarea, input, button, select {
   flex-shrink: 0;
 }
 .photo-viewer-caption--error { color: var(--err); }
+.photo-viewer-caption--notice { color: #fff; }
 .photo-viewer-btn:disabled { opacity: .5; cursor: default; }
 
 /* «Видалити фото / документ?»: above the photo viewer too */

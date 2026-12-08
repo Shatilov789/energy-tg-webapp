@@ -3,6 +3,7 @@ import {
   IconMessageCircle, IconChevronDown, IconChevronUp, IconSend, IconPlus, IconArrowBackUp, IconX,
 } from '@tabler/icons-react';
 import { api } from '../../api/client';
+import { useTimedText } from '../../hooks/useTimedText';
 import { formatShortDateTime } from '../../utils/date';
 import MentionList from './MentionList';
 import { splitMentions } from './mentions';
@@ -79,6 +80,7 @@ export default function StageChat({
   // The document waiting for «Видалити документ?», and the one whose download link is on its way.
   const [docToDelete, setDocToDelete] = useState(null);
   const [downloadingDocId, setDownloadingDocId] = useState(null);
+  const [downloadNotice, showDownloadNotice] = useTimedText();
   const fileInputRef = useRef(null);
   const docInputRef = useRef(null);
   const pickedRef = useRef(picked);
@@ -258,8 +260,9 @@ export default function StageChat({
   async function handleDownloadDocument(doc) {
     setDownloadingDocId(doc.id);
     setError(null);
+    showDownloadNotice(null);
     try {
-      await downloadFile('documents', doc.id);
+      await downloadFile('documents', doc.id, showDownloadNotice);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -477,6 +480,9 @@ export default function StageChat({
             </div>
             {draftLength >= COUNTER_FROM && <div className="chat-note">{draftLength} / {MAX_LENGTH}</div>}
             {error && <div className="chat-note chat-note--error">{error}</div>}
+            {!error && downloadNotice && (
+              <div className="chat-note chat-note--notice" role="status">{downloadNotice}</div>
+            )}
           </>
         )}
       </div>
@@ -486,7 +492,7 @@ export default function StageChat({
           photos={viewerMessage.photos}
           startIndex={viewer.index}
           caption={`${authorName(viewerMessage.author)} · ${formatShortDateTime(viewerMessage.created_at)}`}
-          onDownload={photo => downloadFile('photos', photo.id)}
+          onDownload={(photo, onStarted) => downloadFile('photos', photo.id, onStarted)}
           canDelete={photo => isAdmin || photo.uploaded_by_id === currentUserId}
           onDelete={handleDeletePhoto}
           onClose={() => setViewer(null)}

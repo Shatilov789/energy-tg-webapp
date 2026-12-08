@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconChevronLeft, IconChevronRight, IconDownload, IconTrash, IconX } from '@tabler/icons-react';
 import { useHorizontalSwipe } from '../../hooks/useHorizontalSwipe';
+import { useTimedText } from '../../hooks/useTimedText';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
 import { usePhotoUrl } from './photos';
 
@@ -16,7 +17,8 @@ function ViewerImage({ photo }) {
 
 /**
  * The photos of one message on the whole screen: swipe or arrows between them, Esc closes.
- * onDownload(photo) saves it to the device; canDelete(photo) shows the bin; onDelete(photo) deletes it
+ * onDownload(photo, onStarted) saves it to the device, onStarted(text) says so in place of the caption;
+ * canDelete(photo) shows the bin; onDelete(photo) deletes it
  * (the parent updates `photos`). Rendered into <body> so no chat or page styles clip it.
  */
 export default function PhotoViewer({ photos, startIndex = 0, caption, onDownload, canDelete, onDelete, onClose }) {
@@ -24,12 +26,14 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, onDownloa
   const [confirming, setConfirming] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(null);
+  const [downloadNotice, showDownloadNotice] = useTimedText();
   const bindSwipe = useHorizontalSwipe();
   const count = photos.length;
   const current = photos[Math.min(index, count - 1)];
 
   function go(step) {
     setIndex(i => (i + step + count) % count);
+    showDownloadNotice(null);
   }
 
   useEffect(() => {
@@ -59,8 +63,9 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, onDownloa
   async function downloadCurrent() {
     setDownloading(true);
     setDownloadError(null);
+    showDownloadNotice(null);
     try {
-      await onDownload(current);
+      await onDownload(current, showDownloadNotice);
     } catch (err) {
       setDownloadError(err.message);
     } finally {
@@ -113,7 +118,9 @@ export default function PhotoViewer({ photos, startIndex = 0, caption, onDownloa
 
       {downloadError
         ? <div className="photo-viewer-caption photo-viewer-caption--error">{downloadError}</div>
-        : caption && <div className="photo-viewer-caption">{caption}</div>}
+        : downloadNotice
+          ? <div className="photo-viewer-caption photo-viewer-caption--notice" role="status">{downloadNotice}</div>
+          : caption && <div className="photo-viewer-caption">{caption}</div>}
 
       {confirming && (
         <ConfirmDeleteModal

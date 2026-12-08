@@ -62,7 +62,7 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
   - `backend/app/api/endpoints/documents.py` — `POST /api/documents/{id}/download-link`, `DELETE`
   - `frontend/src/components/deal/documents.js`, `DocumentCard.jsx`, `PickedDocuments.jsx`, `AttachMenu.jsx` (paperclip menu), `ConfirmDeleteModal.jsx`
   - `backend/tests/test_stage_documents.py`
-- Downloads to the device (photos and documents): `backend/app/services/download_links.py` (signed short-lived token, `APP_SECRET_KEY`), `backend/app/api/endpoints/files.py` — `GET /api/files/{token}` without auth; `frontend/src/components/deal/downloads.js` (Telegram `downloadFile` → `openLink` → plain link)
+- Downloads to the device (photos and documents): `backend/app/services/download_links.py` (signed short-lived token, `APP_SECRET_KEY`), `backend/app/api/endpoints/files.py` — `GET /api/files/{token}` without auth; `frontend/src/components/deal/downloads.js` (Telegram `downloadFile` → `openLink` → plain link; tells the person it started, `hooks/useTimedText.js`)
 
 ---
 
