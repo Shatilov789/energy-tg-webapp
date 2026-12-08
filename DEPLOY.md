@@ -54,6 +54,13 @@ cat .deploy/current .deploy/previous    # какая версия работае
 5. Прописать домены в `/etc/caddy/Caddyfile` по образцу `deploy/Caddyfile.example`, выполнить `sudo systemctl reload caddy`.
 6. Создать ключ только для деплоя: `ssh-keygen -t ed25519 -f deploy_key -N ""`, а `deploy_key.pub` добавить в `~deploy/.ssh/authorized_keys`.
 
+## Репетиция на ПК (WSL вместо сервера)
+
+Ubuntu 24.04 в WSL со своим Docker, отдельно от Docker Desktop: `wsl --install Ubuntu-24.04`, дальше пункты 1–4 выше, без Caddy. GitHub до ПК не достучится, поэтому `deploy.sh` запускается вручную.
+
+- WSL выключает Ubuntu, когда в ней нет открытых окон. Пока копия нужна, держать открытым `wsl -d Ubuntu-24.04 -u deploy`; контейнеры поднимутся сами.
+- Копия открывается на http://localhost:8081. Войти можно только через Telegram: для этого нужны https-туннель на порт 8081, его адрес в `WEBAPP_URL` и токен тестового бота в `.env.deploy`.
+
 ## Настройка GitHub (один раз)
 
 В Settings → Secrets and variables → Actions:
