@@ -16,7 +16,25 @@
 3. Релиз: `gh pr create --base main --head test --title "Release"`, затем слияние этого Pull Request.
 4. После слияния CI обновляет боевую копию.
 
+CI собирает образы и кладёт их в GHCR с тегом коммита, сервер их только скачивает.
+
 Прямой пуш в `main` запрещён: попасть туда можно только через Pull Request с зелёными проверками.
+
+## Деплой и откат вручную
+
+На сервере под пользователем `deploy`, в папке нужной копии:
+
+```bash
+cd /opt/energy/test
+deploy/deploy.sh <полный sha коммита>   # образы этого коммита уже должны быть собраны в CI
+deploy/rollback.sh                      # вернуть предыдущую версию, без сборки
+cat .deploy/current .deploy/previous    # какая версия работает и куда вернёт откат
+```
+
+- Если новая версия не скачалась, упала на миграции или не запустилась, `deploy.sh` сам возвращает прежнюю и завершается с ошибкой.
+- Повторный `rollback.sh` возвращает версию, с которой откатились.
+- Откат возвращает код, но не базу. Поэтому миграции должны только добавлять: удалять или переименовывать колонку можно лишь в следующем релизе, когда её уже никто не использует.
+- Старые образы занимают диск; убрать неиспользуемые старше 30 дней: `docker image prune -a --filter until=720h`.
 
 ## Первичная настройка сервера (один раз)
 
@@ -28,7 +46,7 @@
 
    ```bash
    sudo mkdir -p /opt/energy && sudo chown deploy /opt/energy
-   git clone https://github.com/Shatilov789/energy-tg-webapp.git /opt/energy/test
+   git clone -b test https://github.com/Shatilov789/energy-tg-webapp.git /opt/energy/test
    git clone https://github.com/Shatilov789/energy-tg-webapp.git /opt/energy/production
    ```
 
@@ -48,6 +66,6 @@
 | Secret | `DEPLOY_KNOWN_HOSTS` | вывод `ssh-keyscan <IP>` |
 | Variable | `DEPLOY_ENABLED` | `true` |
 
-До установки `DEPLOY_ENABLED` CI работает, а шаг деплоя пропускается.
+До установки `DEPLOY_ENABLED` CI проверяет код и собирает образы, а шаг деплоя пропускается.
 
 В @BotFather у каждого бота указать адрес его копии как URL Web App.

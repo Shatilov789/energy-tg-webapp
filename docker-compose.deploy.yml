@@ -1,5 +1,7 @@
 # The test and production stacks. Both use this file and stay isolated through the project name:
-#   docker compose -p energy-test --env-file .env.deploy -f docker-compose.deploy.yml up -d --build --wait
+# deploy/deploy.sh and deploy/rollback.sh run it. Servers pull the images that CI has pushed;
+# the build sections are for CI only. Migrations are a separate step of deploy.sh, not of the
+# start, so that an older version can start on a newer database after a rollback.
 
 # Caps the json-file logs so they cannot fill the disk.
 x-logging: &default-logging
@@ -26,6 +28,7 @@ services:
       retries: 10
 
   backend:
+    image: ghcr.io/shatilov789/energy-backend:${IMAGE_TAG:?}
     build:
       context: ./backend
       # The last stage is dev (tests, linters); production runs the runtime stage.
@@ -41,7 +44,6 @@ services:
       ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-0}
       WEBAPP_URL: ${WEBAPP_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
-    command: sh -c "alembic -c backend/alembic.ini upgrade head && exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
     volumes:
       # Stage photos, deleted ones under archive/. Back this volume up together with the database (#15).
       - uploads:/app/data/uploads
@@ -56,6 +58,7 @@ services:
       start_period: 20s
 
   web:
+    image: ghcr.io/shatilov789/energy-web:${IMAGE_TAG:?}
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod

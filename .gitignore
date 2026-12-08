@@ -27,6 +27,7 @@ _design_ref/
 *.swo
 
 # Docker
+.deploy/
 docker-compose.override.yml
 
 # Node

@@ -90,13 +90,14 @@ A notification points at an object (`deal_id`) and optionally a stage visit (`pr
 ## 5. Infrastructure
 
 - `docker-compose.yml` (local), `docker-compose.deploy.yml` (server), `DEPLOY.md`
+- `deploy/deploy.sh` (pull images by commit, migrate, start; puts the old version back on failure), `deploy/rollback.sh`, `deploy/common.sh`
 - `backend/Dockerfile` — stages `build` → `runtime` (production: no compilers, user `app`, HEALTHCHECK) → `dev` (+ tests and linters, local compose); `frontend/Dockerfile`
 - `backend/requirements.txt` (production) and `backend/requirements-dev.txt` (+ pytest, ruff, black, aiosqlite; CI)
 - `backend/app/db/` — engine, session, `Base`, `SoftDeleteMixin`
 - `backend/alembic/versions/` — migrations (`0003` dropped the old questionnaire section)
 - `backend/app/services/bot.py` — Telegram bot: `/start`, access requests, `/myid`, pushes
 - `backend/app/services/audit.py` — audit log
-- `.github/workflows/` — CI (ruff, black, pytest, migrations, frontend build) and deploy
+- `.github/workflows/` — CI (ruff, black, pytest, migrations, frontend build), images to GHCR tagged with the commit, deploy
 
 ---
 

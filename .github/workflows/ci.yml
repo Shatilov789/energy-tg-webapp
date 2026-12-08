@@ -99,14 +99,22 @@ jobs:
   stack:
     name: Deployment Stack
     runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ci
 
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the deploy scripts
+        run: shellcheck -x -e SC1091 -s bash deploy/*.sh
+
       - name: Start the stack the way the server does
         run: |
           cp .env.deploy.example .env.deploy
-          docker compose -p energy-ci --env-file .env.deploy -f docker-compose.deploy.yml up -d --build --wait
+          compose="docker compose -p energy-ci --env-file .env.deploy -f docker-compose.deploy.yml"
+          $compose build
+          $compose run --rm -T backend alembic -c backend/alembic.ini upgrade head
+          $compose up -d --no-build --wait
 
       - name: Check the web app and the API through nginx
         run: |
