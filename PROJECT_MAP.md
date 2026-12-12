@@ -91,6 +91,7 @@ A notification points at an object (`deal_id`) and optionally a stage visit (`pr
 
 - `docker-compose.yml` (local), `docker-compose.deploy.yml` (server), `DEPLOY.md`
 - `deploy/deploy.sh` (pull images by commit, migrate, start; puts the old version back on failure), `deploy/rollback.sh`, `deploy/common.sh`
+- `deploy/backup.sh`, `deploy/restore.sh`, `deploy/backups.sh` — database dumps and a copy of the uploads in `/opt/energy/backups/<stack>/`; `deploy.sh` makes one before the migrations of the live stack; CI checks backup → loss → restore
 - `backend/Dockerfile` — stages `build` → `runtime` (production: no compilers, user `app`, HEALTHCHECK) → `dev` (+ tests and linters, local compose); `frontend/Dockerfile`
 - `backend/requirements.txt` (production) and `backend/requirements-dev.txt` (+ pytest, ruff, black, aiosqlite; CI)
 - `backend/app/db/` — engine, session, `Base`, `SoftDeleteMixin`

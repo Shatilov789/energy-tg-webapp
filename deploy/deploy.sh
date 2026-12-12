@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy a commit whose images CI has already pushed:  deploy/deploy.sh <full commit sha>
+# The live stack is backed up before the migrations; without a backup the deploy stops.
 # If the new version does not come up, the running one is put back and the script fails.
 set -euo pipefail
 
@@ -11,12 +12,14 @@ main() {
         exit 2
     fi
     source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+    source "$ROOT/deploy/backups.sh"
     current="$(saved_version current)"
 
     select_version "$version"
     # The old version keeps serving while images download and migrations run.
     if compose pull --quiet \
-        && compose run --rm -T backend alembic -c backend/alembic.ini upgrade head \
+        && backup_before_deploy "$current" \
+        && migrate \
         && start_version; then
         remember_version "$version"
         echo "Deployed $version"
