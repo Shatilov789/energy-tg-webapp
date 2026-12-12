@@ -71,6 +71,7 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
 - `frontend/src/pages/AdminPage.jsx` — user management
 - `frontend/src/components/admin/UsersTab.jsx`, `CreateUserModal.jsx`
 - `backend/tests/test_admin.py`
+- Process map (view only; the editor is #50): `backend/app/api/endpoints/process_admin.py` — `GET /api/admin/processes/{name}`, `backend/app/schemas/process.py`; `components/admin/ProcessesTab.jsx`, `pages/ProcessPage.jsx`, `components/process/` (`layout.js` — places cards and arrows, `ProcessMap.jsx`, `StageInfo.jsx`), `hooks/useDragScroll.js`; `backend/tests/test_process_admin.py`
 
 ---
 

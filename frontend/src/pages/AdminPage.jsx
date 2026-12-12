@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
@@ -6,9 +7,17 @@ import { IconUserPlus } from '@tabler/icons-react';
 import CreateUserModal from '../components/admin/CreateUserModal';
 import UsersTab from '../components/admin/UsersTab';
 import DeadlinesTab from '../components/admin/DeadlinesTab';
+import ProcessesTab from '../components/admin/ProcessesTab';
 import RemindModal from '../components/admin/RemindModal';
 
 let adminCache = null;
+
+// Tabs and what the line under the title says on each.
+const SUBTITLES = {
+  users: 'Керування користувачами',
+  deadlines: 'Запити й терміни, що спливають',
+  processes: 'Схеми бізнес-процесів',
+};
 
 export default function AdminPage() {
   const [users, setUsers] = useState(adminCache?.users ?? []);
@@ -18,7 +27,10 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(!adminCache);
   const [error, setError] = useState(null);
   const showLoadingText = useDelayedLoadingText(loading);
-  const [tab, setTab] = useState('users'); // 'users' | 'deadlines'
+  // In the address, so that coming back from a process map opens the same tab.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') in SUBTITLES ? params.get('tab') : 'users';
+  const setTab = next => setParams({ tab: next }, { replace: true });
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [remindItem, setRemindItem] = useState(null);
   const [remindedIds, setRemindedIds] = useState(() => new Set());
@@ -74,7 +86,7 @@ export default function AdminPage() {
       <div className="tbar">
         <div style={{ flex: 1 }}>
           <h1>Адміністрування</h1>
-          <div className="tbar-s">{tab === 'users' ? 'Керування користувачами' : 'Запити й терміни, що спливають'}</div>
+          <div className="tbar-s">{SUBTITLES[tab]}</div>
         </div>
         {tab === 'users' && (
           <button className="ib" title="Додати користувача" onClick={() => setUserModalOpen(true)}>
@@ -100,6 +112,14 @@ export default function AdminPage() {
         >
           Терміни <span className="seg-count">{deadlineRequests.length + dueObjects.length}</span>
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'processes'}
+          className={`seg-btn${tab === 'processes' ? ' on' : ''}`}
+          onClick={() => setTab('processes')}
+        >
+          Процеси
+        </button>
       </div>
 
       <div className="sc">
@@ -115,6 +135,7 @@ export default function AdminPage() {
             onRequestDecided={loadData}
           />
         )}
+        {tab === 'processes' && <ProcessesTab />}
       </div>
 
       <TabBar active="admin" isAdmin />

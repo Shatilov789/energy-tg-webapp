@@ -76,6 +76,7 @@ export const api = {
     request('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
   toggleUserActive: (userId) =>
     request(`/admin/users/${userId}/toggle-active`, { method: 'PATCH' }),
+  getProcessGraph: (name) => request(`/admin/processes/${encodeURIComponent(name)}`),
   getDueObjects: () => request('/admin/deadlines'),
   remindAboutDeadline: (dealId, userIds) =>
     request(`/admin/deadlines/${dealId}/remind`, { method: 'POST', body: JSON.stringify({ user_ids: userIds }) }),

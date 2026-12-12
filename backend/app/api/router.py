@@ -11,6 +11,7 @@ from backend.app.api.endpoints import (
     files,
     notifications,
     photos,
+    process_admin,
     stage_messages,
     users,
 )
@@ -20,6 +21,7 @@ api_router = APIRouter(prefix="/api")
 api_router.include_router(auth.router)
 api_router.include_router(admin.router)
 api_router.include_router(deadline_admin.router)
+api_router.include_router(process_admin.router)
 api_router.include_router(notifications.router)
 api_router.include_router(users.router)
 api_router.include_router(deals.router)
