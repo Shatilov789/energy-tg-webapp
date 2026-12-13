@@ -2013,6 +2013,7 @@ textarea, input, button, select {
 /* Process colours */
 .tone-ip     { background: #FDEBD3; color: #8A4B08; }
 .tone-kom    { background: #ECE5FB; color: #5B3FA8; }
+.tone-mob    { background: #DCE6FD; color: #2447A0; }
 .tone-askoe  { background: #DDEFF6; color: #1D5E78; }
 .tone-std    { background: #E3F1E9; color: #145C3B; }
 .tone-nonstd { background: #FBE4E6; color: #9B2C3C; }

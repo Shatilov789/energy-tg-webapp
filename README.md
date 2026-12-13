@@ -1,6 +1,6 @@
 # Energy CRM — Telegram Web App
 
-CRM for an energy company, run as a Telegram Web App. Each object («Обʼєкт») moves through the stages of its business process (СЕС, АСКОЕ, standard, non-standard, ІП, commerce).
+CRM for an energy company, run as a Telegram Web App. Each object («Обʼєкт») moves through the stages of its business process (СЕС, АСКОЕ, standard, non-standard, ІП, commerce, mobile operators).
 
 ## Architecture
 
@@ -49,7 +49,7 @@ energytgwebapp/
 │   │   │   ├── engine.py        # Starts and advances deals
 │   │   │   ├── registry.py      # All known processes
 │   │   │   ├── catalog.py       # Seeds stages into the DB
-│   │   │   └── ses.py, askoe.py, standard.py, nonstandard.py, ip.py, commerce.py
+│   │   │   └── ses.py, askoe.py, standard.py, nonstandard.py, ip.py, commerce.py, mobile.py
 │   │   ├── services/
 │   │   │   ├── notifications.py # notify(): in-app record + push after commit
 │   │   │   ├── bot.py           # Telegram bot (access requests, pushes)

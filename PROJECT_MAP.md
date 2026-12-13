@@ -24,7 +24,7 @@ Telegram Web App auth, roles (admin / worker), user management.
 An object («Обʼєкт», `Deal` in code) moves through the stages of its process.
 
 - `backend/app/processes/definition.py` — stage and transition format
-- `backend/app/processes/<name>.py` — one file per process (`ses`, `askoe`, `standard`, `nonstandard`, `ip`, `commerce`)
+- `backend/app/processes/<name>.py` — one file per process (`ses`, `askoe`, `standard`, `nonstandard`, `ip`, `commerce`, `mobile`)
 - `backend/app/processes/registry.py` — all known processes
 - `backend/app/processes/catalog.py` — syncs the stage catalog into the DB at startup
 - `backend/app/processes/engine.py` — starts objects, advances stages (row lock against double taps), changes criticality

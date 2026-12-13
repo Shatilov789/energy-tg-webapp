@@ -1,4 +1,5 @@
 import {
+  IconAntenna,
   IconBolt,
   IconBriefcase,
   IconBuildingFactory2,
@@ -16,6 +17,7 @@ export const PROCESSES = [
   { key: 'Нестандарти', label: 'Нестандарти', hint: 'нестандартне приєднання', icon: IconBuildingFactory2, tone: 'nonstd' },
   { key: 'ІП', label: 'ІП', hint: 'інвестиційна програма', icon: IconGavel, tone: 'ip' },
   { key: 'Комерція', label: 'Комерція', hint: 'комерційний процес продажів', icon: IconBriefcase, tone: 'kom' },
+  { key: 'Мобільні оператори', label: 'Мобільні оператори', hint: 'обʼєкти Vodafone та Київстар', icon: IconAntenna, tone: 'mob' },
 ];
 
 export function getProcessTone(processType) {
