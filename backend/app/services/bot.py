@@ -3,7 +3,7 @@
 import logging
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
 from backend.app.core.config import settings
@@ -19,16 +19,38 @@ bot_app: Application | None = None
 pending_access_requests: dict[int, dict] = {}
 
 
+def _webapp(path: str = "") -> WebAppInfo | None:
+    """The Mini App on a given page; None without an https address, the only kind Telegram accepts."""
+    if not settings.webapp_url.startswith("https://"):
+        return None
+    return WebAppInfo(url=settings.webapp_url.rstrip("/") + path)
+
+
 def _open_webapp_markup(path: str = "") -> InlineKeyboardMarkup | None:
     """A button that opens the Mini App inside Telegram (signed in), optionally on a given page.
 
     A plain `url` button would open the page as a website, without the Telegram sign-in data.
-    Telegram accepts Mini App buttons only with an https address.
     """
-    if not settings.webapp_url.startswith("https://"):
+    webapp = _webapp(path)
+    if not webapp:
         return None
-    url = settings.webapp_url.rstrip("/") + path
-    return InlineKeyboardMarkup([[InlineKeyboardButton("Відкрити Energy CRM →", web_app=WebAppInfo(url=url))]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("Відкрити Energy CRM →", web_app=webapp)]])
+
+
+async def _set_menu_button(bot: Bot) -> None:
+    """Put a permanent button next to the message field of every chat with the bot.
+
+    Telegram remembers the button, so each start replaces the address with the current one.
+    """
+    webapp = _webapp()
+    if not webapp:
+        logger.warning("WEBAPP_URL is not an https address; the menu button is left as it was")
+        return
+    try:
+        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Відкрити CRM", web_app=webapp))
+        logger.info("Menu button opens the app")
+    except Exception as e:
+        logger.warning("Menu button not set: %s", e)
 
 
 def _handle(username: str | None) -> str:
@@ -193,6 +215,7 @@ async def start_bot() -> None:
         await bot_app.updater.start_polling(drop_pending_updates=True)
 
         logger.info("Telegram bot started (polling)")
+        await _set_menu_button(bot_app.bot)
     except Exception as e:
         logger.error("Failed to start the bot: %s. The backend keeps running without it.", e)
         bot_app = None
