@@ -1,6 +1,6 @@
 # Energy CRM — Telegram Web App
 
-CRM-система для энергетической компании. Работники проходят пошаговые сценарии проверки объектов инфраструктуры (подстанции, кабельные линии, трансформаторы) через Telegram Web App.
+CRM for an energy company, run as a Telegram Web App. Each object («Обʼєкт») moves through the stages of its business process (СЕС, АСКОЕ, standard, non-standard, ІП, commerce, mobile operators).
 
 ## Architecture
 
@@ -37,22 +37,29 @@ energytgwebapp/
 │   │   │   └── security.py      # TG auth + RBAC
 │   │   ├── models/              # SQLAlchemy models
 │   │   │   ├── user.py          # Users (admin/worker)
-│   │   │   ├── scenario.py      # Scenarios + steps
-│   │   │   ├── object.py        # Inspection objects
-│   │   │   ├── answer.py        # Step answers
-│   │   │   ├── comment.py       # Admin comments
+│   │   │   ├── deal.py          # Objects (deals), stages, stage visits, stage threads
+│   │   │   ├── audit.py         # Audit log
 │   │   │   └── notification.py  # Notifications
 │   │   ├── schemas/             # Pydantic schemas
 │   │   ├── api/
 │   │   │   ├── router.py        # Central router
 │   │   │   └── endpoints/       # Route handlers
+│   │   ├── processes/           # Business processes
+│   │   │   ├── definition.py    # Stage/transition format
+│   │   │   ├── engine.py        # Starts and advances deals
+│   │   │   ├── registry.py      # All known processes
+│   │   │   ├── catalog.py       # Seeds stages into the DB
+│   │   │   └── ses.py, askoe.py, standard.py, nonstandard.py, ip.py, commerce.py, mobile.py
 │   │   ├── services/
-│   │   │   └── seed.py          # Dev seed data
+│   │   │   ├── notifications.py # notify(): in-app record + push after commit
+│   │   │   ├── bot.py           # Telegram bot (access requests, pushes)
+│   │   │   └── seed.py          # Admin and dev seed data
 │   │   └── db/
 │   │       ├── base.py          # DeclarativeBase
 │   │       └── session.py       # Async session factory
 │   ├── alembic/                 # DB migrations
-│   ├── requirements.txt
+│   ├── requirements.txt     # Production packages
+│   ├── requirements-dev.txt # + tests and linters
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
@@ -60,6 +67,8 @@ energytgwebapp/
 │   │   ├── App.jsx              # Router
 │   │   ├── api/client.js        # API client
 │   │   ├── pages/               # Page components
+│   │   ├── components/          # Parts of the larger pages
+│   │   ├── processes.js         # Process list and icons
 │   │   └── styles/global.css    # Styles (dark theme)
 │   ├── index.html
 │   ├── package.json
@@ -94,45 +103,55 @@ Services:
 
 ### 3. Dev seed data
 
-On first run in development mode, the app auto-creates:
-- 5 stub scenarios (Подстанция, КЛ линия, Трансформатор, Ремонт, Проверка оборудования)
-- Dev admin user (telegram_id: 123456789)
-- Dev worker user (telegram_id: 987654321)
+On startup the app creates the admin from `ADMIN_TELEGRAM_ID` in an empty database and seeds the
+stage catalog of every process. In development mode it also creates a dev worker (telegram_id: 987654321).
 
 ## API Endpoints
 
 | Method  | Path                                      | Description                    | Auth    |
 |---------|-------------------------------------------|--------------------------------|---------|
 | GET     | `/api/auth/me`                            | Current user info              | Any     |
-| GET     | `/api/scenarios/`                         | List scenarios                 | Any     |
-| GET     | `/api/scenarios/{id}`                     | Scenario with steps            | Any     |
-| POST    | `/api/scenarios/`                         | Create scenario                | Admin   |
-| POST    | `/api/scenarios/{id}/steps`               | Add step to scenario           | Admin   |
-| GET     | `/api/objects/`                           | My objects                     | Any     |
-| GET     | `/api/objects/{id}`                       | Object detail                  | Owner   |
-| POST    | `/api/objects/`                           | Create object                  | Any     |
-| POST    | `/api/objects/{id}/share/{user_id}`       | Share object                   | Owner   |
-| POST    | `/api/objects/{id}/steps/{step_id}/answer`| Submit answer                  | Worker  |
-| PUT     | `/api/objects/{id}/steps/{step_id}/answer`| Update answer (if unlocked)    | Worker  |
+| GET     | `/api/deals/stages?process_type=…`        | Stage catalog of a process     | Any     |
+| GET     | `/api/deals/`                             | All objects                    | Any     |
+| POST    | `/api/deals/`                             | Create an object               | Any     |
+| GET     | `/api/deals/{id}`                         | Object with its stages         | Any     |
+| POST    | `/api/deals/{id}/advance`                 | Complete the current stage     | Any     |
+| GET     | `/api/users/`                             | Colleagues                     | Any     |
 | GET     | `/api/admin/users`                        | List all users                 | Admin   |
 | POST    | `/api/admin/users`                        | Register user                  | Admin   |
 | PATCH   | `/api/admin/users/{id}/toggle-active`     | Activate/deactivate user       | Admin   |
-| GET     | `/api/admin/objects`                      | All objects (all workers)      | Admin   |
-| POST    | `/api/admin/answers/{id}/comment`         | Comment on answer              | Admin   |
-| PATCH   | `/api/admin/answers/{id}/unlock`          | Unlock answer for editing      | Admin   |
 | GET     | `/api/notifications/`                     | My notifications               | Any     |
 | GET     | `/api/notifications/unread-count`         | Unread count                   | Any     |
 | PATCH   | `/api/notifications/{id}/read`            | Mark read                      | Any     |
 | PATCH   | `/api/notifications/read-all`             | Mark all read                  | Any     |
 
+## Deployment
+
+Branches, the test and live stacks and the release flow are described in [DEPLOY.md](DEPLOY.md).
+
+## Database Migrations
+
+With `APP_ENV=development` the backend creates tables from the models at startup. In every other
+environment the schema comes from Alembic, so run this before starting the backend:
+
+```bash
+PYTHONPATH=. alembic -c backend/alembic.ini upgrade head
+```
+
+The stage catalog of each process is seeded automatically at startup in all environments.
+
+## Adding a Business Process
+
+1. Add `backend/app/processes/<name>.py` with `STAGES`, `TRANSITIONS` and `PROCESS`.
+2. Register `PROCESS` in `backend/app/processes/registry.py`.
+3. Add its label and icon to `frontend/src/processes.js`.
+
+`backend/tests/test_processes.py` validates the new graph automatically.
+
 ## Business Flow
 
-1. Admin registers workers by Telegram ID
-2. Worker opens TG Web App → sees scenarios
-3. Worker picks scenario → creates inspection object (name + comment)
-4. Worker fills steps one by one (text answers, auto-saved)
-5. Progress saved — worker can close and resume later
-6. Filled answers are locked — editable only with admin unlock
-7. Admin monitors all workers/objects, comments on answers
-8. Objects can be shared between multiple workers
-9. Reminders sent if a step stays unfilled for 2 days
+1. The admin registers employees by Telegram ID (or grants access from the bot).
+2. An employee opens the Web App and creates an object, choosing its process.
+3. Any active employee completes the current stage; decision stages ask «Так/Ні».
+4. The object opens on its stage in work and finishes as completed or closed.
+5. Notifications appear in the app and as Telegram pushes.

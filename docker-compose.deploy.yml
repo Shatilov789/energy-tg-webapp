@@ -1,0 +1,81 @@
+# The test and production stacks. Both use this file and stay isolated through the project name:
+# deploy/deploy.sh and deploy/rollback.sh run it. Servers pull the images that CI has pushed;
+# the build sections are for CI only. Migrations are a separate step of deploy.sh, not of the
+# start, so that an older version can start on a newer database after a rollback.
+
+# Caps the json-file logs so they cannot fill the disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: ghcr.io/shatilov789/energy-backend:${IMAGE_TAG:?}
+    build:
+      context: ./backend
+      # The last stage is dev (tests, linters); production runs the runtime stage.
+      target: runtime
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Optional for staging; the backend refuses to start in production without it.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-0}
+      WEBAPP_URL: ${WEBAPP_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    volumes:
+      # Stage photos, deleted ones under archive/. Back this volume up together with the database (deploy/backup.sh).
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  web:
+    image: ghcr.io/shatilov789/energy-web:${IMAGE_TAG:?}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      # Reachable only from the server itself; Caddy adds HTTPS in front.
+      - "127.0.0.1:${WEB_PORT:?}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  postgres_data:
+  uploads:

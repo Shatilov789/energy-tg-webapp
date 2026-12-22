@@ -1,10 +1,14 @@
 name: CI
 
+# Pushes to main and test run this through deploy.yml, ahead of the deployment.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, test]
+  workflow_call:
+
+# The workflow token only needs to read the code.
+permissions:
+  contents: read
 
 jobs:
   lint:
@@ -22,7 +26,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install ruff black
+        run: pip install ruff==0.8.6 black==24.10.0
 
       - name: Ruff check
         run: ruff check .
@@ -31,7 +35,7 @@ jobs:
         run: black --check .
 
   test:
-    name: Tests
+    name: Tests & Migrations
     runs-on: ubuntu-latest
     needs: lint
 
@@ -50,15 +54,9 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    defaults:
-      run:
-        working-directory: backend
-
     env:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/energy_crm_test
-      DATABASE_URL_SYNC: postgresql://postgres:postgres@localhost:5432/energy_crm_test
-      APP_ENV: testing
-      APP_SECRET_KEY: test-secret
+      PYTHONPATH: ${{ github.workspace }}
 
     steps:
       - uses: actions/checkout@v4
@@ -68,10 +66,15 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r backend/requirements-dev.txt
 
       - name: Run tests
-        run: pytest --cov=app --cov-report=term-missing
+        run: pytest backend/tests --cov=backend/app --cov-report=term-missing
+
+      - name: Migrations apply and match the models
+        run: |
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini check
 
   frontend:
     name: Frontend Build Check
@@ -88,7 +91,54 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build check
         run: npm run build
+
+  stack:
+    name: Deployment Stack
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ci
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the deploy scripts
+        run: shellcheck -x -e SC1091 -s bash deploy/*.sh
+
+      - name: Start the stack the way the server does
+        run: |
+          cp .env.deploy.example .env.deploy
+          # The project name that deploy/common.sh gives to this folder.
+          echo "COMPOSE=docker compose -p energy-$(basename "$PWD") --env-file .env.deploy -f docker-compose.deploy.yml" >> "$GITHUB_ENV"
+          compose="docker compose -p energy-$(basename "$PWD") --env-file .env.deploy -f docker-compose.deploy.yml"
+          $compose build
+          $compose run --rm -T backend alembic -c backend/alembic.ini upgrade head
+          $compose up -d --no-build --wait
+
+      - name: Check the web app and the API through nginx
+        run: |
+          curl -fsS http://127.0.0.1:8081/health
+          curl -fsS http://127.0.0.1:8081/deals/new | grep -q 'id="root"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/auth/me)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Dev-Telegram-Id: 1' http://127.0.0.1:8081/api/auth/me)" = "401"
+
+      - name: Back up, lose the data, restore
+        run: |
+          mkdir -p .deploy && echo "$IMAGE_TAG" > .deploy/current
+          sql() { $COMPOSE exec -T db sh -c 'psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB" -c "$1"' sh "$1"; }
+          sql "CREATE TABLE drill AS SELECT 'kept' AS value"
+          $COMPOSE exec -T backend sh -c 'mkdir -p /app/data/uploads/photos && echo kept > /app/data/uploads/photos/drill.jpg'
+          sleep 1
+          deploy/backup.sh daily
+          $COMPOSE down -v
+          deploy/restore.sh --yes ../backups/"$(basename "$PWD")"/daily-*.dump
+          test "$(sql 'SELECT value FROM drill')" = kept
+          test "$($COMPOSE exec -T backend cat /app/data/uploads/photos/drill.jpg)" = kept
+          curl -fsS http://127.0.0.1:8081/health
+
+      - name: Show logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color
