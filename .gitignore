@@ -52,3 +52,6 @@ Thumbs.db
 
 # Archives
 *.zip
+
+# Local review notes: describe open weak spots, this repository is public
+CODE_REVIEW.md

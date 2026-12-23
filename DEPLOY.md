@@ -36,6 +36,19 @@ cat .deploy/current .deploy/previous    # какая версия работае
 - Откат возвращает код, но не базу (для базы — раздел «Бэкапы»). Поэтому миграции должны только добавлять: удалять или переименовывать колонку можно лишь в следующем релизе, когда её уже никто не использует.
 - Старые образы занимают диск; убрать неиспользуемые старше 30 дней: `docker image prune -a --filter until=720h`.
 
+## Отклонённые фото
+
+Если фото не принято (слишком большое или это не фото), в таблицу `audit_logs` пишется, кто отправил, когда, в какой объект, имя файла, размер и причина. Последние 20 записей боевой копии (для тестовой — `energy-test-db-1`):
+
+```bash
+docker exec -i energy-production-db-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT a.created_at AT TIME ZONE 'Europe/Kyiv' AS time, u.first_name, u.last_name, u.username, a.deal_id, a.details
+FROM audit_logs a JOIN users u ON u.id = a.user_id
+WHERE a.action = 'UPLOAD_REJECTED'
+ORDER BY a.created_at DESC LIMIT 20;
+SQL
+```
+
 ## Бэкапы
 
 Бэкапы лежат рядом с копиями, в `/opt/energy/backups/<копия>/`:
