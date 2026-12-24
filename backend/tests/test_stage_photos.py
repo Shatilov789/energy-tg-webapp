@@ -1,5 +1,6 @@
 """Photos in the stage chat: sending, serving only to signed-in users, soft deletion."""
 
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -11,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.db.session import run_after_commit
+from backend.app.models.audit import AuditAction, AuditLog
 from backend.app.models.notification import Notification, NotificationType
 from backend.app.models.photo import StagePhoto
 from backend.app.models.user import User
+from backend.app.services import photo_files
 from backend.tests.test_stage_messages import _auth, _create_deal, _post, _url, process  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("process", "upload_dir")
@@ -241,3 +244,51 @@ async def test_photo_reply_and_mention_notify(
     assert by_user[worker_user.id].type == NotificationType.STAGE_REPLY
     assert by_user[admin_user.id].type == NotificationType.STAGE_MENTION
     assert by_user[worker_user.id].message.endswith("\nФото")
+
+
+def _png(width: int, height: int) -> bytes:
+    """A one-bit picture: tiny as a file and cheap to build, however many pixels it has."""
+    buffer = BytesIO()
+    Image.new("1", (width, height)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("side", [5001, 14000])  # just over our limit; over Pillow's own
+async def test_photo_with_too_many_pixels_is_refused_and_logged(
+    client: AsyncClient, worker_user: User, db: AsyncSession, upload_dir: Path, side: int
+):
+    deal_id, progress_id = await _open_stage(client, worker_user)
+    worker_id = worker_user.id  # the rollback below expires the object
+
+    response = await _send_photos(client, worker_user, deal_id, progress_id, _jpeg(), _png(side, side))
+
+    assert response.status_code == 422
+    assert "«photo1.jpg»" in response.json()["detail"]
+    assert "мегапікселів" in response.json()["detail"]
+    # The whole message is refused, the good photo included.
+    assert await _messages(client, worker_user, deal_id, progress_id) == []
+    assert not (upload_dir / "photos").exists()
+
+    await db.rollback()  # what get_db does after an error: the record must already be committed
+    entry = (await db.execute(select(AuditLog).where(AuditLog.action == AuditAction.UPLOAD_REJECTED))).scalar_one()
+    assert (entry.user_id, entry.deal_id) == (worker_id, deal_id)
+    details = json.loads(entry.details)
+    assert details["file_name"] == "photo1.jpg"
+    assert details["reason"].startswith("PhotoTooManyPixels")
+
+
+async def test_rejected_photo_for_a_missing_object_is_logged_without_it(
+    client: AsyncClient, worker_user: User, db: AsyncSession
+):
+    response = await _send_photos(client, worker_user, 999, 999, b"not a photo")
+
+    assert response.status_code == 422
+    entry = (await db.execute(select(AuditLog))).scalar_one()
+    assert entry.deal_id is None
+
+
+def test_other_formats_are_not_accepted():
+    buffer = BytesIO()
+    Image.new("RGB", (10, 10)).save(buffer, "BMP")
+    with pytest.raises(photo_files.InvalidPhoto):
+        photo_files.prepare_photo(buffer.getvalue())

@@ -19,6 +19,7 @@ class AuditAction(str, enum.Enum):
     LOGIN = "login"
     STATUS_CHANGE = "status_change"
     CRITICALITY_CHANGE = "criticality_change"
+    UPLOAD_REJECTED = "upload_rejected"
 
 
 class AuditLog(Base):

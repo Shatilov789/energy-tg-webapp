@@ -1,5 +1,7 @@
 """Messages under a deal stage visit: HTTP layer over backend.app.services.stage_messages."""
 
+import asyncio
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +23,7 @@ from backend.app.schemas.stage_message import (
     StageMessageCreate,
     StageMessageResponse,
 )
-from backend.app.services import document_files, photo_files, stage_messages
+from backend.app.services import document_files, photo_files, stage_messages, upload_log
 
 router = APIRouter(prefix="/deals/{deal_id}/stages/{progress_id}/messages", tags=["stage messages"])
 
@@ -30,9 +32,10 @@ _REPLY_TARGET_NOT_FOUND = "Повідомлення, на яке ви відпо
 _MENTION_NOT_FOUND = "Згаданого працівника не знайдено або він неактивний"
 _TEXT_TOO_LONG = f"Текст задовгий: до {MESSAGE_MAX_LENGTH} символів"
 _TOO_MANY_MENTIONS = f"Не більше {MAX_MENTIONS} згадок в одному повідомленні"
-_INVALID_PHOTO = "Файл не схожий на фото: підходять JPG, PNG і HEIC"
 _NO_FILES = "Додайте хоча б одне фото або документ"
 _DOCUMENT_TYPES = ", ".join(ext.upper() for ext in document_files.DOCUMENT_TYPES)
+# One photo is unpacked at a time, across all requests: that is what bounds the memory photos can take.
+_photo_queue = asyncio.Semaphore(1)
 
 
 @router.get("", response_model=list[StageMessageResponse], responses=RESPONSES_CRUD)
@@ -111,7 +114,7 @@ async def create_file_message(
             f"Не більше {settings.max_documents_per_message} документів в одному повідомленні",
         )
 
-    prepared_photos = [await _prepare_photo(upload) for upload in photos]
+    prepared_photos = [await _prepare_photo(db, current_user, deal_id, upload) for upload in photos]
     prepared_documents = [await _prepare_document(upload) for upload in documents]
     return await _add_message(
         db,
@@ -126,17 +129,35 @@ async def create_file_message(
     )
 
 
-async def _prepare_photo(upload: UploadFile) -> photo_files.PreparedPhoto:
+async def _prepare_photo(db: AsyncSession, user: User, deal_id: int, upload: UploadFile) -> photo_files.PreparedPhoto:
     # One byte past the limit is enough to know the file is too big, without reading all of it.
     raw = await upload.read(photo_files.max_photo_bytes() + 1)
+    name = document_files.clean_file_name(upload.filename)
     try:
-        return await run_in_threadpool(photo_files.prepare_photo, raw)
+        async with _photo_queue:
+            return await run_in_threadpool(photo_files.prepare_photo, raw)
     except photo_files.PhotoTooLarge as exc:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, f"Фото завелике: до {settings.max_photo_mb} МБ"
-        ) from exc
+        message = f"Фото «{name}» завелике: до {settings.max_photo_mb} МБ"
+        error = exc
+    except photo_files.PhotoTooManyPixels as exc:
+        message = (
+            f"Фото «{name}» завелике: понад {photo_files.MAX_PHOTO_MEGAPIXELS} мегапікселів. "
+            "Зменште його і надішліть ще раз"
+        )
+        error = exc
     except photo_files.InvalidPhoto as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _INVALID_PHOTO) from exc
+        message = f"Файл «{name}» не схожий на фото: підходять JPG, PNG і HEIC"
+        error = exc
+    await upload_log.log_rejected_photo(
+        db,
+        user=user,
+        deal_id=deal_id,
+        file_name=name,
+        # The size of the whole file; `raw` stops at the limit.
+        size_bytes=upload.size or len(raw),
+        reason=f"{type(error).__name__}: {error}",
+    )
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, message) from error
 
 
 async def _prepare_document(upload: UploadFile) -> document_files.PreparedDocument:

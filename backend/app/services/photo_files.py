@@ -21,7 +21,10 @@ from backend.app.core.config import settings
 
 register_heif_opener()
 
-ACCEPTED_FORMATS = {"JPEG", "PNG", "HEIF"}
+ACCEPTED_FORMATS = ("JPEG", "PNG", "HEIF")
+# A few hundred kilobytes can unpack into gigabytes, so the size in pixels is checked before decoding.
+# 25 megapixels take about 400 MB at worst.
+MAX_PHOTO_MEGAPIXELS = 25
 PHOTO_QUALITY = 85
 THUMB_QUALITY = 75
 _KINDS = ("photos", "thumbs")
@@ -34,6 +37,10 @@ class InvalidPhoto(Exception):
 
 class PhotoTooLarge(Exception):
     """The file is bigger than settings.max_photo_mb."""
+
+
+class PhotoTooManyPixels(Exception):
+    """The picture is bigger than MAX_PHOTO_MEGAPIXELS."""
 
 
 @dataclass(frozen=True)
@@ -55,14 +62,20 @@ def prepare_photo(raw: bytes) -> PreparedPhoto:
     if len(raw) > max_photo_bytes():
         raise PhotoTooLarge(len(raw))
     try:
-        with Image.open(BytesIO(raw)) as source:
+        # Only these decoders ever see the file; the others are never tried.
+        with Image.open(BytesIO(raw), formats=ACCEPTED_FORMATS) as source:
             if source.format not in ACCEPTED_FORMATS:
                 raise InvalidPhoto(source.format)
+            # The size comes from the header: nothing is unpacked yet.
+            if source.width * source.height > MAX_PHOTO_MEGAPIXELS * 1_000_000:
+                raise PhotoTooManyPixels(f"{source.width}x{source.height}")
             source.load()
             icc_profile = source.info.get("icc_profile")
             # Phones store the photo sideways plus an "orientation" tag; turn the pixels instead.
             image = _to_rgb(ImageOps.exif_transpose(source))
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+    except Image.DecompressionBombError as exc:  # Pillow's own, much higher limit
+        raise PhotoTooManyPixels(str(exc)) from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise InvalidPhoto(str(exc)) from exc
 
     image.thumbnail((settings.photo_max_side, settings.photo_max_side))

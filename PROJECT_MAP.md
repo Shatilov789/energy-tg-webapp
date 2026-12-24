@@ -99,6 +99,7 @@ A notification points at an object (`deal_id`) and optionally a stage visit (`pr
 - `backend/alembic/versions/` — migrations (`0003` dropped the old questionnaire section)
 - `backend/app/services/bot.py` — Telegram bot: `/start`, access requests, `/myid`, pushes, the permanent «Відкрити CRM» menu button
 - `backend/app/services/audit.py` — audit log
+- `backend/app/services/upload_log.py` — refused photo uploads in the audit log (who, file name, reason); see DEPLOY.md for reading them
 - `.github/workflows/` — CI (ruff, black, pytest, migrations, frontend build), images to GHCR tagged with the commit, deploy
 
 ---
