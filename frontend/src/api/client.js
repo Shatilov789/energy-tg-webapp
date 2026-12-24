@@ -39,7 +39,9 @@ async function send(path, options = {}) {
   });
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: 'Не вдалося виконати запит' }));
+    // nginx refuses a too large request with a page of its own, not with JSON.
+    const fallback = res.status === 413 ? 'Запит завеликий' : 'Не вдалося виконати запит';
+    const error = await res.json().catch(() => ({ detail: fallback }));
     // Validation errors (422) carry a list of field problems instead of a message.
     throw new Error(typeof error.detail === 'string' ? error.detail : 'Перевірте правильність введених даних');
   }

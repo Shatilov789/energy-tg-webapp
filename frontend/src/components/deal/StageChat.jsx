@@ -16,7 +16,7 @@ import DocumentCard from './DocumentCard';
 import AttachMenu from './AttachMenu';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
 import { MAX_PHOTOS, compressPhoto, dropPhotoUrls } from './photos';
-import { DOCUMENT_ACCEPT, MAX_DOCUMENTS, documentProblem, filesLabel } from './documents';
+import { DOCUMENT_ACCEPT, MAX_DOCUMENTS, documentProblem, filesLabel, messageSizeProblem } from './documents';
 import { downloadFile } from './downloads';
 
 // How often an open chat asks for new messages. A persistent connection replaces this later (#36).
@@ -278,6 +278,11 @@ export default function StageChat({
     const documents = isComment ? [] : pickedDocs.map(item => item.file);
     const hasFiles = photos.length > 0 || documents.length > 0;
     if ((!trimmed && !hasFiles) || sendingRef.current) return;
+    const sizeProblem = messageSizeProblem([...photos, ...documents]);
+    if (sizeProblem) {
+      setError(sizeProblem);
+      return;
+    }
     sendingRef.current = true;
     setSending(true);
     setError(null);

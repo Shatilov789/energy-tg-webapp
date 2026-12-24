@@ -52,7 +52,7 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
   - `backend/app/models/photo.py` — `StagePhoto`; `DealStageComment.photos` / `live_photos` / `is_hidden`
   - `backend/app/services/photo_files.py` — check and re-encode to JPEG (HEIC, no EXIF), thumbnail, files on disk (`settings.upload_dir`)
   - `backend/app/services/stage_photos.py` — serve / delete (sender or admin)
-  - `POST /api/deals/{id}/stages/{progress_id}/messages/files` (multipart: `photos` and/or `documents`, in `stage_messages.py`); `backend/app/api/endpoints/photos.py` — `GET /api/photos/{id}`, `.../thumb`, `POST .../download-link`, `DELETE`
+  - `POST /api/deals/{id}/stages/{progress_id}/messages/files` (multipart: `photos` and/or `documents`, in `stage_messages.py`; request size limits: `max_message_mb`, `frontend/nginx.conf`, `MAX_MESSAGE_MB` in `documents.js`); `backend/app/api/endpoints/photos.py` — `GET /api/photos/{id}`, `.../thumb`, `POST .../download-link`, `DELETE`
   - `frontend/src/components/deal/photos.js` (compression, blob URLs behind auth), `PhotoGrid.jsx`, `PhotoViewer.jsx`, `PickedPhotos.jsx`
   - `backend/tests/test_stage_photos.py`
 - Stage chat documents (#46; kept as they came, type checked by content, deleted softly like photos):

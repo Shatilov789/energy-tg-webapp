@@ -123,6 +123,11 @@ jobs:
           curl -fsS http://127.0.0.1:8081/health
           curl -fsS http://127.0.0.1:8081/deals/new | grep -q 'id="root"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/auth/me)" = "401"
+          # A large body is taken only by the address of the chat files (#56).
+          head -c 2000000 /dev/zero > /tmp/big
+          post() { curl -s -o /dev/null -w '%{http_code}' -F "documents=@/tmp/big" "http://127.0.0.1:8081$1"; }
+          test "$(post /api/deals/)" = "413"
+          test "$(post /api/deals/1/stages/1/messages/files)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Dev-Telegram-Id: 1' http://127.0.0.1:8081/api/auth/me)" = "401"
 
       - name: Back up, lose the data, restore
