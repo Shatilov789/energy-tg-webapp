@@ -9,6 +9,7 @@ from httpx import AsyncClient
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
 from backend.app.core.config import settings
 from backend.app.db.session import run_after_commit
@@ -292,3 +293,33 @@ def test_other_formats_are_not_accepted():
     Image.new("RGB", (10, 10)).save(buffer, "BMP")
     with pytest.raises(photo_files.InvalidPhoto):
         photo_files.prepare_photo(buffer.getvalue())
+
+
+async def test_files_of_an_unknown_sender_are_not_read(client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("the body was read before the sender was checked")
+
+    monkeypatch.setattr(Request, "form", refuse)
+    monkeypatch.setattr(Request, "stream", refuse)
+
+    response = await client.post(f"{_url(1, 1)}/files", files=_files(_jpeg()))
+    assert response.status_code == 401, response.text
+
+
+async def test_files_over_the_message_limit_are_refused(
+    client: AsyncClient, worker_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    deal_id, progress_id = await _open_stage(client, worker_user)
+    monkeypatch.setattr(settings, "max_message_mb", 0)
+
+    response = await _send_photos(client, worker_user, deal_id, progress_id, _jpeg())
+    assert response.status_code == 413
+    assert "Разом файли завеликі" in response.json()["detail"]
+
+
+async def test_form_with_too_many_fields_is_refused(client: AsyncClient, worker_user: User):
+    deal_id, progress_id = await _open_stage(client, worker_user)
+
+    response = await _send_photos(client, worker_user, deal_id, progress_id, _jpeg(), mentioned_user_ids=["1"] * 500)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Перевірте правильність введених даних"

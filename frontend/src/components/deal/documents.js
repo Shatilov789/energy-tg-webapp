@@ -61,3 +61,13 @@ export function filesLabel(photos = [], documents = []) {
   }
   return parts.join(' · ');
 }
+
+// All files of one message together. Mirrors settings.max_message_mb.
+export const MAX_MESSAGE_MB = 60;
+
+/** Why these files cannot go in one message, or null. */
+export function messageSizeProblem(files) {
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (total <= MAX_MESSAGE_MB * 1024 * 1024) return null;
+  return `Разом файли завеликі: до ${MAX_MESSAGE_MB} МБ в одному повідомленні`;
+}

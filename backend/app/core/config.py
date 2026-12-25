@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # Stage documents, kept as they came (#46). Also a first guess.
     max_documents_per_message: int = 10
     max_document_mb: int = 20
+    # All files of one message together (#56). nginx.conf and the web app carry the same number.
+    max_message_mb: int = 60
     # How long a download link stays valid: enough for Telegram to fetch the file, too short to pass around.
     download_link_seconds: int = 300
 

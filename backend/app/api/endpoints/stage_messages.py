@@ -2,9 +2,12 @@
 
 import asyncio
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import FormData, UploadFile
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.core.config import settings
 from backend.app.core.security import get_current_user
@@ -33,6 +36,9 @@ _MENTION_NOT_FOUND = "Згаданого працівника не знайде�
 _TEXT_TOO_LONG = f"Текст задовгий: до {MESSAGE_MAX_LENGTH} символів"
 _TOO_MANY_MENTIONS = f"Не більше {MAX_MENTIONS} згадок в одному повідомленні"
 _NO_FILES = "Додайте хоча б одне фото або документ"
+_BAD_FORM = "Перевірте правильність введених даних"
+# Room for the multipart headers and the text fields on top of the files themselves.
+_FORM_OVERHEAD_BYTES = 1024 * 1024
 _DOCUMENT_TYPES = ", ".join(ext.upper() for ext in document_files.DOCUMENT_TYPES)
 # One photo is unpacked at a time, across all requests: that is what bounds the memory photos can take.
 _photo_queue = asyncio.Semaphore(1)
@@ -84,18 +90,71 @@ async def create_stage_message(
 async def create_file_message(
     deal_id: int,
     progress_id: int,
-    photos: list[UploadFile] = File(default=[], description="JPG, PNG or HEIC; see settings for the limits"),
-    documents: list[UploadFile] = File(default=[], description="PDF, Office, OpenDocument, RTF, TXT, CSV or ZIP"),
-    text: str = Form(default="", description="Optional caption"),
-    reply_to_id: int | None = Form(default=None),
-    mentioned_user_ids: list[int] = Form(default=[]),
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Post a chat message with photos and/or documents (multipart form).
+    """Post a chat message with photos and/or documents.
 
+    A multipart form: `photos` (JPG, PNG, HEIC), `documents`, `text`, `reply_to_id`, `mentioned_user_ids`.
     Replies and @ mentions work as for text. Photos are re-encoded; documents are kept as they came.
+
+    The form is read here and not declared as parameters: FastAPI would then read the whole body
+    before it checks who is sending it.
     """
+    form = await _read_form(request)
+    try:
+        return await _add_file_message(db, current_user, deal_id, progress_id, form)
+    finally:
+        await form.close()
+
+
+class _FileMessageFields(BaseModel):
+    text: str = ""
+    reply_to_id: int | None = None
+    mentioned_user_ids: list[int] = []
+
+
+def _message_too_large() -> HTTPException:
+    return HTTPException(
+        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        f"Разом файли завеликі: до {settings.max_message_mb} МБ в одному повідомленні",
+    )
+
+
+async def _read_form(request: Request):
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _BAD_FORM)
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > settings.max_message_mb * 1024 * 1024 + _FORM_OVERHEAD_BYTES:
+        raise _message_too_large()
+    try:
+        # Twice the real limits, so that a few extra items still get the message that names the limit.
+        return await request.form(
+            max_files=2 * (settings.max_photos_per_message + settings.max_documents_per_message),
+            max_fields=2 * MAX_MENTIONS,
+        )
+    except StarletteHTTPException as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _BAD_FORM) from exc
+
+
+async def _add_file_message(
+    db: AsyncSession, current_user: User, deal_id: int, progress_id: int, form: FormData
+) -> StageMessageResponse:
+    try:
+        fields = _FileMessageFields(
+            text=form.get("text", ""),
+            reply_to_id=form.get("reply_to_id") or None,
+            mentioned_user_ids=form.getlist("mentioned_user_ids"),
+        )
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _BAD_FORM) from exc
+    photos = [item for item in form.getlist("photos") if isinstance(item, UploadFile)]
+    documents = [item for item in form.getlist("documents") if isinstance(item, UploadFile)]
+    if sum(upload.size or 0 for upload in photos + documents) > settings.max_message_mb * 1024 * 1024:
+        raise _message_too_large()
+    text, reply_to_id, mentioned_user_ids = fields.text, fields.reply_to_id, fields.mentioned_user_ids
+
     caption = text.strip()
     if len(caption) > MESSAGE_MAX_LENGTH:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _TEXT_TOO_LONG)
