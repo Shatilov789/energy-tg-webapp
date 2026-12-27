@@ -78,6 +78,11 @@ export const api = {
     request('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
   toggleUserActive: (userId) =>
     request(`/admin/users/${userId}/toggle-active`, { method: 'PATCH' }),
+  getRoles: () => request('/admin/roles'),
+  getRoleOptions: () => request('/admin/roles/options'),
+  createRole: (data) => request('/admin/roles', { method: 'POST', body: JSON.stringify(data) }),
+  updateRole: (id, data) => request(`/admin/roles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteRole: (id) => request(`/admin/roles/${id}`, { method: 'DELETE' }),
   getProcessGraph: (name) => request(`/admin/processes/${encodeURIComponent(name)}`),
   getDueObjects: () => request('/admin/deadlines'),
   remindAboutDeadline: (dealId, userIds) =>

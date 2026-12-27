@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import TabBar from '../components/TabBar';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
-import { IconUserPlus } from '@tabler/icons-react';
+import { IconPlus, IconUserPlus } from '@tabler/icons-react';
 import CreateUserModal from '../components/admin/CreateUserModal';
 import UsersTab from '../components/admin/UsersTab';
 import DeadlinesTab from '../components/admin/DeadlinesTab';
 import ProcessesTab from '../components/admin/ProcessesTab';
+import RolesTab from '../components/admin/RolesTab';
 import RemindModal from '../components/admin/RemindModal';
 
 let adminCache = null;
@@ -17,6 +18,7 @@ const SUBTITLES = {
   users: 'Керування користувачами',
   deadlines: 'Запити й терміни, що спливають',
   processes: 'Схеми бізнес-процесів',
+  roles: 'Доступи за ролями',
 };
 
 export default function AdminPage() {
@@ -32,6 +34,7 @@ export default function AdminPage() {
   const tab = params.get('tab') in SUBTITLES ? params.get('tab') : 'users';
   const setTab = next => setParams({ tab: next }, { replace: true });
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [creatingRole, setCreatingRole] = useState(false);
   const [remindItem, setRemindItem] = useState(null);
   const [remindedIds, setRemindedIds] = useState(() => new Set());
 
@@ -93,9 +96,14 @@ export default function AdminPage() {
             <IconUserPlus size={18} />
           </button>
         )}
+        {tab === 'roles' && (
+          <button className="ib" title="Нова роль" onClick={() => setCreatingRole(true)}>
+            <IconPlus size={18} />
+          </button>
+        )}
       </div>
 
-      <div className="seg" role="tablist">
+      <div className="seg seg--four" role="tablist">
         <button
           role="tab"
           aria-selected={tab === 'users'}
@@ -120,6 +128,14 @@ export default function AdminPage() {
         >
           Процеси
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'roles'}
+          className={`seg-btn${tab === 'roles' ? ' on' : ''}`}
+          onClick={() => setTab('roles')}
+        >
+          Ролі
+        </button>
       </div>
 
       <div className="sc">
@@ -136,6 +152,7 @@ export default function AdminPage() {
           />
         )}
         {tab === 'processes' && <ProcessesTab />}
+        {tab === 'roles' && <RolesTab creating={creatingRole} onCreatingDone={() => setCreatingRole(false)} />}
       </div>
 
       <TabBar active="admin" isAdmin />
