@@ -7,6 +7,7 @@ from backend.app.models.deal import Deal, DealStageComment, DealStageProgress, S
 from backend.app.models.document import StageDocument
 from backend.app.models.notification import Notification
 from backend.app.models.photo import StagePhoto
+from backend.app.models.role import Role, RoleExecutor, RolePermission, RoleProcess
 from backend.app.models.user import User
 
 __all__ = [
@@ -21,4 +22,8 @@ __all__ = [
     "DeadlineChangeRequest",
     "StagePhoto",
     "StageDocument",
+    "Role",
+    "RolePermission",
+    "RoleProcess",
+    "RoleExecutor",
 ]

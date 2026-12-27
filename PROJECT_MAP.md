@@ -15,6 +15,8 @@ Telegram Web App auth, roles (admin / worker), user management.
 - `backend/app/api/endpoints/users.py` — `GET /api/users/` (colleagues)
 - `backend/app/api/endpoints/admin.py` — `GET/POST /api/admin/users`, `PATCH .../toggle-active`
 - `backend/app/services/seed.py` — admin from `ADMIN_TELEGRAM_ID`, dev worker
+- `backend/app/models/role.py` — `Role` with its permissions, processes and stage executors; `user_roles`
+- `backend/app/services/access.py` — `can()`: the only place with the access rules (not enforced by the API yet)
 - `frontend/src/api/client.js` — auth headers, `getMe`
 
 ---
