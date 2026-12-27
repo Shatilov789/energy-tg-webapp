@@ -26,6 +26,7 @@ An object («Обʼєкт», `Deal` in code) moves through the stages of its pro
 - `backend/app/processes/definition.py` — stage and transition format
 - `backend/app/processes/<name>.py` — one file per process (`ses`, `askoe`, `standard`, `nonstandard`, `ip`, `commerce`, `mobile`)
 - `backend/app/processes/registry.py` — all known processes
+- `backend/app/processes/executors.py` — the only allowed stage executor names (`role_owner`)
 - `backend/app/processes/catalog.py` — syncs the stage catalog into the DB at startup
 - `backend/app/processes/engine.py` — starts objects, advances stages (row lock against double taps), changes criticality
 - `backend/app/models/deal.py` — `Deal`, `Stage`, `DealStageProgress` (one visit to a stage), `DealStageComment`

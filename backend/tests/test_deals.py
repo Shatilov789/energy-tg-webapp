@@ -273,11 +273,11 @@ async def _stored_stages(db: AsyncSession) -> dict[str, Stage]:
 @pytest.mark.asyncio
 async def test_catalog_sync_updates_changed_stage_and_adds_new_one(db: AsyncSession):
     await seed_process(db, _catalog(("1", "s_a", "Old name", "Sales", False)))
-    await seed_process(db, _catalog(("1", "s_a", "New name", "РМ", False), ("2", "s_b", "Added", "РМ", False)))
+    await seed_process(db, _catalog(("1", "s_a", "New name", "PM", False), ("2", "s_b", "Added", "PM", False)))
 
     stages = await _stored_stages(db)
     assert stages["s_a"].name == "New name"
-    assert stages["s_a"].role_owner == "РМ"
+    assert stages["s_a"].role_owner == "PM"
     assert stages["s_b"].order_index == 2
 
 
