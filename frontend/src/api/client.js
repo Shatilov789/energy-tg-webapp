@@ -78,6 +78,8 @@ export const api = {
     request('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
   toggleUserActive: (userId) =>
     request(`/admin/users/${userId}/toggle-active`, { method: 'PATCH' }),
+  setUserRoles: (userId, roleIds) =>
+    request(`/admin/users/${userId}/roles`, { method: 'PUT', body: JSON.stringify({ role_ids: roleIds }) }),
   getRoles: () => request('/admin/roles'),
   getRoleOptions: () => request('/admin/roles/options'),
   createRole: (data) => request('/admin/roles', { method: 'POST', body: JSON.stringify(data) }),

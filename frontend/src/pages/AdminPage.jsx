@@ -10,6 +10,7 @@ import DeadlinesTab from '../components/admin/DeadlinesTab';
 import ProcessesTab from '../components/admin/ProcessesTab';
 import RolesTab from '../components/admin/RolesTab';
 import RemindModal from '../components/admin/RemindModal';
+import UserRolesModal from '../components/admin/UserRolesModal';
 
 let adminCache = null;
 
@@ -25,6 +26,8 @@ export default function AdminPage() {
   const [users, setUsers] = useState(adminCache?.users ?? []);
   const [dueObjects, setDueObjects] = useState(adminCache?.dueObjects ?? []);
   const [deadlineRequests, setDeadlineRequests] = useState(adminCache?.deadlineRequests ?? []);
+  const [roles, setRoles] = useState(adminCache?.roles ?? []);
+  const [rolesUser, setRolesUser] = useState(null);
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(!adminCache);
   const [error, setError] = useState(null);
@@ -38,21 +41,24 @@ export default function AdminPage() {
   const [remindItem, setRemindItem] = useState(null);
   const [remindedIds, setRemindedIds] = useState(() => new Set());
 
-  useEffect(() => { loadData(); }, []);
+  // Reloaded on every tab change: the «Ролі» tab may have changed names or holders.
+  useEffect(() => { loadData(); }, [tab]);
 
   async function loadData() {
     try {
-      const [usrs, meData, due, requests] = await Promise.all([
+      const [usrs, meData, due, requests, roleList] = await Promise.all([
         api.getAdminUsers(),
         api.getMe(),
         api.getDueObjects(),
         api.getDeadlineRequests(),
+        api.getRoles(),
       ]);
       setUsers(usrs);
       setMe(meData);
       setDueObjects(due);
       setDeadlineRequests(requests);
-      adminCache = { users: usrs, dueObjects: due, deadlineRequests: requests };
+      setRoles(roleList);
+      adminCache = { users: usrs, dueObjects: due, deadlineRequests: requests, roles: roleList };
     } catch (err) {
       if (!adminCache) setError(err.message);
     } finally {
@@ -72,6 +78,12 @@ export default function AdminPage() {
   async function handleCreateUser(payload) {
     await api.createUser(payload);
     setUserModalOpen(false);
+    await loadData();
+  }
+
+  async function handleSaveUserRoles(userId, roleIds) {
+    await api.setUserRoles(userId, roleIds);
+    setRolesUser(null);
     await loadData();
   }
 
@@ -140,7 +152,13 @@ export default function AdminPage() {
 
       <div className="sc">
         {tab === 'users' && (
-          <UsersTab users={users} currentUserId={me?.id} onToggleActive={handleToggleActive} />
+          <UsersTab
+            users={users}
+            roles={roles}
+            currentUserId={me?.id}
+            onToggleActive={handleToggleActive}
+            onEditRoles={setRolesUser}
+          />
         )}
         {tab === 'deadlines' && (
           <DeadlinesTab
@@ -159,6 +177,14 @@ export default function AdminPage() {
 
       {userModalOpen && (
         <CreateUserModal onCreate={handleCreateUser} onClose={() => setUserModalOpen(false)} />
+      )}
+      {rolesUser && (
+        <UserRolesModal
+          user={rolesUser}
+          roles={roles}
+          onSave={handleSaveUserRoles}
+          onClose={() => setRolesUser(null)}
+        />
       )}
       {remindItem && (
         <RemindModal

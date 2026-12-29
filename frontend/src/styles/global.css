@@ -1578,6 +1578,27 @@ textarea, input, button, select {
 .user-toggle-btn.locked { color: var(--err); border-color: rgba(231,76,60,.3); background: rgba(231,76,60,.1); }
 .user-toggle-btn:disabled { opacity: .3; cursor: not-allowed; }
 
+.user-roles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tx2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.user-roles span { flex: 1; min-width: 0; }
+.user-roles svg { flex-shrink: 0; }
+.user-roles.empty { color: var(--note-ink); }
+
 /* --- Role selector buttons --- */
 
 .role-btn {

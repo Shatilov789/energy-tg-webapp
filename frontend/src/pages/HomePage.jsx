@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useDelayedLoadingText } from '../hooks/useDelayedLoadingText';
 import { formatDate, daysSinceLabel } from '../utils/date';
-import { IconClipboardOff } from '@tabler/icons-react';
+import { IconClipboardOff, IconLock } from '@tabler/icons-react';
 import TabBar from '../components/TabBar';
 import CriticalityPill from '../components/CriticalityPill';
 import { DEAL_STATUS_LABELS, getProcessIcon, getProcessTone } from '../processes';
@@ -57,6 +57,21 @@ export default function HomePage() {
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
   const isAdmin = user?.role === 'admin';
+
+  if (user && !user.has_access) {
+    return (
+      <div className="page">
+        <div className="tbar"><h1>Обʼєкти</h1></div>
+        <div className="sc">
+          <div className="empty-state">
+            <IconLock size={40} />
+            У вас поки немає доступу. Зверніться до адміністратора, щоб отримати роль.
+          </div>
+        </div>
+        <TabBar active="deals" unreadCount={unreadCount} isAdmin={isAdmin} canCreate={false} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">

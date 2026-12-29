@@ -1,7 +1,8 @@
-import { IconLock, IconLockOpen, IconUsers } from '@tabler/icons-react';
+import { IconChevronRight, IconLock, IconLockOpen, IconShieldLock, IconUsers } from '@tabler/icons-react';
 import { getInitials } from '../../utils/person';
 
-function UserCard({ user, isSelf, onToggleActive }) {
+function UserCard({ user, isSelf, roles, onToggleActive, onEditRoles }) {
+  const roleNames = roles.filter(r => user.role_ids.includes(r.id)).map(r => r.name).join(', ');
   return (
     <div className={`user-card${user.is_active ? '' : ' inactive'}`}>
       <div className={`ava ${user.role === 'admin' ? 'ava-a' : 'ava-b'}`}>
@@ -22,6 +23,13 @@ function UserCard({ user, isSelf, onToggleActive }) {
             {user.is_active ? 'Активний' : 'Деактивовано'}
           </span>
         </div>
+        {user.role !== 'admin' && (
+          <button type="button" className={`user-roles${roleNames ? '' : ' empty'}`} onClick={() => onEditRoles(user)}>
+            <IconShieldLock size={16} />
+            <span>{roleNames || 'Без ролей: немає доступу'}</span>
+            <IconChevronRight size={16} />
+          </button>
+        )}
       </div>
       <button
         className={`user-toggle-btn${user.is_active ? '' : ' locked'}`}
@@ -35,14 +43,21 @@ function UserCard({ user, isSelf, onToggleActive }) {
   );
 }
 
-export default function UsersTab({ users, currentUserId, onToggleActive }) {
+export default function UsersTab({ users, roles, currentUserId, onToggleActive, onEditRoles }) {
   return (
     <>
       {users.length === 0 && (
         <div className="empty-state"><IconUsers size={40} />Користувачів немає</div>
       )}
       {users.map(user => (
-        <UserCard key={user.id} user={user} isSelf={currentUserId === user.id} onToggleActive={onToggleActive} />
+        <UserCard
+          key={user.id}
+          user={user}
+          isSelf={currentUserId === user.id}
+          roles={roles}
+          onToggleActive={onToggleActive}
+          onEditRoles={onEditRoles}
+        />
       ))}
       <div style={{ height: 20 }} />
     </>

@@ -15,6 +15,11 @@ async def load_roles(db: AsyncSession, user: User) -> Sequence[Role]:
     return (await db.execute(query)).scalars().all()
 
 
+def has_access(user: User, roles: Sequence[Role]) -> bool:
+    """Whether the user may do anything at all."""
+    return user.role == UserRole.ADMIN or any(role.permissions for role in roles)
+
+
 def can(
     user: User,
     roles: Sequence[Role],

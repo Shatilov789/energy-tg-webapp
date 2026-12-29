@@ -11,7 +11,7 @@ const TABS = [
  * Floating navigation (DESIGN.md § 5): a dark pill with the sections and a green "+" for a new object.
  * The active section shows its icon and name, the others only their name.
  */
-export default function TabBar({ active, unreadCount = 0, isAdmin = false }) {
+export default function TabBar({ active, unreadCount = 0, isAdmin = false, canCreate = true }) {
   const navigate = useNavigate();
   const tabs = TABS.filter(tab => !tab.adminOnly || isAdmin);
 
@@ -36,9 +36,11 @@ export default function TabBar({ active, unreadCount = 0, isAdmin = false }) {
           );
         })}
       </nav>
-      <button className="navbar-fab" onClick={() => navigate('/deals/new')} aria-label="Новий обʼєкт">
-        <IconPlus size={24} stroke={2.4} />
-      </button>
+      {canCreate && (
+        <button className="navbar-fab" onClick={() => navigate('/deals/new')} aria-label="Новий обʼєкт">
+          <IconPlus size={24} stroke={2.4} />
+        </button>
+      )}
     </div>
   );
 }
